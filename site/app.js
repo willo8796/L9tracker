@@ -1736,7 +1736,9 @@ function pageHelp(){
     <table class="htbl"><tr><th>비교 항목</th><th>같은 캐릭터로 보는 범위</th></tr>
       <tr><td>직업 · 무기 종류</td><td>보지 않음 (언제든 자유롭게 바꿀 수 있음)</td></tr>
       <tr><td>업적점수</td><td>줄지 않고 하루 1% 이내로 늘어남 (실제로는 대부분 하루 0.1% 안팎)</td></tr>
-      <tr><td>무기별 마스터리</td><td>같은 무기의 레벨은 줄지 않음 (마스터리 체인지로 무기끼리 레벨을 바꾼 경우는 레벨 묶음으로 비교)</td></tr>
+      <tr><td>마스터리</td><td>무기 종류와 상관없이 레벨 묶음(높은 순 3개)으로 비교 — 가장 높은 레벨이 2 넘게 낮아지거나 많이 오르면, 또는 3개 중 2개 이상이 어긋나면 다른 캐릭터 (1개는 마스터리 체인지 등으로 봐줌)</td></tr>
+      <tr><td>비교할 값이 없는 캐릭터</td><td>업적점수 · 전문화 · 마스터리가 모두 비어 있으면 전투력만으로는 가릴 수 없어, 이름이 닮은 경우에만 유력 후보로 표시</td></tr>
+      <tr><td>유력 후보 겹침</td><td>한 캐릭터는 점수 높은 2건까지만 유력 후보로 표시 (같은 캐릭터가 여러 줄 나오지 않게)</td></tr>
       <tr><td>전문화</td><td>줄지 않고 하루 2 이내로 오름</td></tr>
       <tr><td>전투력</td><td>−40% ~ +5%(하루 1%씩 더) — 장비 교체로 크게 떨어지기도 함</td></tr>
       <tr><td>서버 · 월드</td><td>이전 기간이 아니면 같아야 함</td></tr></table>
@@ -2097,10 +2099,10 @@ let RENDERING = null;
    상자 = 1,000개 열 때 기대 개수 */
 const DR = (() => {
   const x = pickVals(lsJson('l9drop', sessionStorage), {q: ['s', 60], by: ['e', ['', 'item', 'mon', 'map']], map: ['n', -1, 9999], tier: ['n', -1, 99],
-    gs: ['s', 20], sort: ['e', ['rate', 'grade', 'name', 'src']], item: ['n', -1, 999999], view: ['e', ['src', 'map']], eb: ['e', ['hunt', 'all']], sk: ['e', ['', 'mon', 'box']], tab: ['e', ['all', 'ab']], abt: ['s', 10], abw: ['e', ['', 'both', 'boss', 'hunt']], abi: ['n', -1, 999999]}, {});
-  return Object.assign({q: '', by: '', map: -1, tier: -1, gs: '', sort: 'rate', item: -1, view: 'src', eb: 'hunt', sk: '', tab: 'all', abt: '', abw: '', abi: -1}, x, {more: 60, dmore: 40});
+    gs: ['s', 20], sort: ['e', ['rate', 'grade', 'name', 'src']], item: ['n', -1, 999999], view: ['e', ['src', 'map']], eb: ['e', ['hunt', 'all']], sk: ['e', ['', 'mon', 'box']]}, {});
+  return Object.assign({q: '', by: '', map: -1, tier: -1, gs: '', sort: 'rate', item: -1, view: 'src', eb: 'hunt', sk: ''}, x, {more: 60, dmore: 40});
 })();
-function saveDR(){ try{ sessionStorage.setItem('l9drop', JSON.stringify({q: DR.q, by: DR.by, map: DR.map, tier: DR.tier, gs: DR.gs, sort: DR.sort, item: DR.item, view: DR.view, eb: DR.eb, sk: DR.sk, tab: DR.tab, abt: DR.abt, abw: DR.abw, abi: DR.abi})); }catch(e){} }
+function saveDR(){ try{ sessionStorage.setItem('l9drop', JSON.stringify({q: DR.q, by: DR.by, map: DR.map, tier: DR.tier, gs: DR.gs, sort: DR.sort, item: DR.item, view: DR.view, eb: DR.eb, sk: DR.sk})); }catch(e){} }
 let DROPS = null, DROPS_ERR = '';
 async function loadDrops(){
   if(DROPS || DROPS_ERR) return DROPS;
@@ -2112,7 +2114,7 @@ async function loadDrops(){
     const byItem = new Map(), mapMons = new Array(j.maps.length).fill(0), mapHunt = new Array(j.maps.length).fill(0), hunt = new Set(['일반', '정예'].map(t => j.tiers.indexOf(t)));
     for(let i = 0; i < n; i++){ const ii = u[i * 5 + 1]; let a = byItem.get(ii); if(!a) byItem.set(ii, a = []); a.push(i); }
     for(const m of j.mons) for(const p of m[4] || []) if(p >= 0 && p < mapMons.length){ mapMons[p]++; if(hunt.has(m[3])) mapHunt[p]++; }
-    const lower = s => String(s || '').toLowerCase().replace(/\s+/g, '');   // 띄어쓰기 무시 검색
+    const lower = s => String(s || '').toLowerCase();
     DROPS = Object.assign(j, {u, nm, n, boxes, byItem, mapMons, mapHunt, hunt, itemL: j.items.map(it => lower(it[1])), monL: j.mons.map(m => lower(m[1])), boxL: boxes.map(x => lower(x[1])), mapL: j.maps.map(lower)});
   }catch(e){ DROPS_ERR = /404/.test(e.message || '') ? 'none' : (e.message || String(e)); }
   return DROPS;
@@ -2152,7 +2154,7 @@ function dropRowOk(G, i, q){
   return true;
 }
 function dropSearch(G){
-  const q = DR.q.toLowerCase().replace(/\s+/g, ''), gs = new Set(DR.gs.split(',').filter(Boolean).map(Number)), out = [];
+  const q = DR.q.trim().toLowerCase(), gs = new Set(DR.gs.split(',').filter(Boolean).map(Number)), out = [];
   for(const [ii, rows] of G.byItem){
     const it = G.items[ii];
     if(gs.size && !gs.has(it[2])) continue;
@@ -2178,7 +2180,7 @@ function mapEff(G, src){
     if(isBox(G, i)) continue;
     const mo = G.mons[srcOf(G, i)], e = expPer(G, i);
     if(!all && !G.hunt.has(mo[3])) continue;      // 기본: 보스 · 네임드처럼 가끔 나오는 몬스터는 사냥터 효율에서 뺌
-    for(const p of mo[4] || []){ if(G.maps[p] === '기타') continue; let o = m.get(p); if(!o) m.set(p, o = {p, sum: 0, n: 0, best: i}); o.sum += e; o.n++; if(e > expPer(G, o.best)) o.best = i; }
+    for(const p of mo[4] || []){ let o = m.get(p); if(!o) m.set(p, o = {p, sum: 0, n: 0, best: i}); o.sum += e; o.n++; if(e > expPer(G, o.best)) o.best = i; }
   }
   return [...m.values()].map(o => Object.assign(o, {tot: (all ? G.mapMons : G.mapHunt)[o.p], eff: o.sum / Math.max(1, (all ? G.mapMons : G.mapHunt)[o.p])})).sort((a, b) => b.eff - a.eff);
 }
@@ -2209,8 +2211,7 @@ function dropDetail(G, r){
     ['몬스터 효율 1위', bestMon >= 0 ? kv(expStr(expPer(G, bestMon) * 1000), '개') : '--', bestMon >= 0 ? `${srcShort(G, bestMon)} · 1,000마리당 기대 개수` : '몬스터는 주지 않음'],
     ['사냥터 효율 1위', top ? kv(expStr(top.eff * 1000), '개') : '--', top ? `${esc(G.maps[top.p])} · ${DR.eb === 'all' ? '전체' : '일반 · 정예'} 고르게 1,000마리 잡을 때` : (!mons.length ? '몬스터는 주지 않음' : DR.eb === 'all' ? '사냥터 정보 없음' : '일반 · 정예는 주지 않음')],
     ['상자 1위', bestBox >= 0 ? kv(rateStr(rateOf(G, bestBox))) : '--', bestBox >= 0 ? `${srcShort(G, bestBox)} · ${oneInT(rateOf(G, bestBox), '개')}${G.boxes[srcOf(G, bestBox)][4] ? ' · 조건 지급 의심' : ''}` : '상자에서는 나오지 않음'],
-    ['나오는 곳', kv(nf(src.length), '곳'), `몬스터 ${nf(mons.length)}${G.boxes.length ? ` · 상자 ${nf(bx.length)}` : ''}${eff.length ? ` · 사냥터 ${nf(eff.length)}` : ''}`]];
-  if(!G.boxes.length) kp.splice(3, 1);   // 상자 없는 드랍표(몬스터 전용)
+    ['나오는 곳', kv(nf(src.length), '곳'), `몬스터 ${nf(mons.length)} · 상자 ${nf(bx.length)}${eff.length ? ` · 사냥터 ${nf(eff.length)}` : ''}`]];
   const srcT = `<div class="tbl" style="margin:0;border:0"><table class="rk drt"><tr><th class="l">출처</th><th class="l">어디서</th><th>확률</th><th>몇 번당 1번</th><th class="hide-s">한 번에</th><th>1,000번당 기대 개수</th></tr>
     ${src.slice(0, DR.dmore).map(i => { const o = i * 5, d = G.u, hot = i === bestMon || i === bestBox; return `<tr${hot ? ' class="drbest"' : ''}><td class="l">${srcTitle(G, i)}${i === bestMon ? '<span class="cfb c1">몬스터 효율 1위</span>' : i === bestBox ? '<span class="cfb c1">상자 1위</span>' : ''}</td><td class="l drmap">${srcWhere(G, i)}</td>
       <td><b class="dg">${nu(rateStr(d[o + 2]))}</b></td><td>${oneIn(d[o + 2], unitOf(G, i))}</td><td class="hide-s">${amtStr(d[o + 3], d[o + 4])}개</td><td class="dg">${nu(expStr(expPer(G, i) * 1000))}</td></tr>`; }).join('')}</table></div>
@@ -2219,78 +2220,30 @@ function dropDetail(G, r){
   const mapT = eff.length ? `<div class="tbl" style="margin:0;border:0"><table class="rk drt"><tr><th>순위</th><th class="l">사냥터</th><th>효율 (1,000마리당)</th><th>드랍 몬스터</th><th class="l">가장 잘 주는 몬스터</th><th>그 몬스터 드랍율</th></tr>
     ${eff.map((o, k) => `<tr${k === 0 ? ' class="drbest"' : ''}><td class="dg">${k + 1}</td><td class="l">${esc(G.maps[o.p])}${k === 0 ? '<span class="cfb c1">효율 1위</span>' : ''}</td><td><b class="dg">${nu(expStr(o.eff * 1000))}</b><span class="u2">개</span></td>
       <td>${nf(o.n)} / ${nf(o.tot)}종</td><td class="l">${srcTitle(G, o.best)}</td><td class="dg">${nu(rateStr(rateOf(G, o.best)))}</td></tr>`).join('')}</table></div>
-    <div class="sub" style="padding:8px 16px">효율 = 그 사냥터에 나오는 ${DR.eb === 'all' ? '모든' : '일반 · 정예'} 몬스터 종류를 고르게 잡는다고 볼 때 1,000마리당 기대 개수입니다 (몬스터 수 · 리젠 속도는 반영하지 않음). 출현 장소가 '기타'(이벤트 던전 등)이거나 사냥터 정보가 없는 몬스터(${nf(mons.filter(i => { const p = srcMaps(G, i); return !p.length || p.every(x => G.maps[x] === '기타'); }).length)}종)${G.boxes.length ? '와 상자' : ''}는 출처별 표에만 있습니다.</div>`
+    <div class="sub" style="padding:8px 16px">효율 = 그 사냥터에 나오는 ${DR.eb === 'all' ? '모든' : '일반 · 정예'} 몬스터 종류를 고르게 잡는다고 볼 때 1,000마리당 기대 개수입니다 (몬스터 수 · 리젠 속도는 반영하지 않음). 사냥터 정보가 없는 몬스터(${nf(mons.filter(i => !srcMaps(G, i).length).length)}종)와 상자는 출처별 표에만 있습니다.</div>`
     : `<div class="empty" style="padding:14px 16px">${!mons.length ? '몬스터는 이 아이템을 주지 않습니다 (상자에서만 나옴) — 출처별 표를 보세요' : DR.eb === 'all' ? '이 아이템을 주는 몬스터의 사냥터 정보가 없습니다' : '일반 · 정예 몬스터는 이 아이템을 주지 않습니다 (보스 · 네임드 · 기타만) — 위에서 <b>보스 · 네임드 포함</b>을 누르거나 출처별 표를 보세요'}</div>`;
   return `<div class="drdet">
     <div class="sec">${esc(it[1])} ${gradeTag(G, it[2])} <small>아이템 ID ${it[0]}</small><button class="btn" data-act="dr-close" style="margin-left:auto">목록으로</button></div>
     ${all ? `<div class="sub" style="padding:8px 16px;color:var(--amb)">위에서 고른 조건(출처 · 사냥터 · 몬스터 구분 · 이름 검색)에 맞는 곳만으로 계산했습니다 (${nf(r.src.length)} / ${nf((G.byItem.get(r.ii) || []).length)}곳). 전체를 보려면 [조건 지우기] 후 다시 여세요.</div>` : ''}
-    <div class="kpis drkpis${kp.length === 4 ? ' k4' : ''}">${kp.map(([l, v, s]) => `<div class="kpi"><div class="lb">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('')}</div>
+    <div class="kpis drkpis">${kp.map(([l, v, s]) => `<div class="kpi"><div class="lb">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('')}</div>
     <div class="ctrls"><span class="lbl">보기</span>${seg('dr-view', DR.view, [['src', `출처별 ${nf(src.length)}`], ['map', `사냥터별 효율 ${nf(eff.length)}`]])}
       ${DR.view === 'map' ? `<span class="lbl">사냥터 효율 계산</span>${seg('dr-eb', DR.eb, [['hunt', '일반 · 정예만'], ['all', '보스 · 네임드 포함']])}` : ''}</div>
     ${DR.view === 'map' ? mapT : srcT}</div>`;
-}
-/* 어빌리티 북: 보스 · 네임드 출처와 일반 · 정예(몹) 출처를 나란히 */
-const AB_RE = /^어빌리티\s*:/, abType = n => (/\[([^\]]+)\]\s*$/.exec(n) || [])[1] || '';
-function abRows(G){
-  const out = [];
-  for(const [ii, rows] of G.byItem){
-    const it = G.items[ii]; if(!AB_RE.test(it[1])) continue;
-    const mons = rows.filter(i => !isBox(G, i)); if(!mons.length) continue;
-    const hunt = mons.filter(i => G.hunt.has(G.mons[srcOf(G, i)][3])).sort((a, b) => rateOf(G, b) - rateOf(G, a));
-    const boss = mons.filter(i => !G.hunt.has(G.mons[srcOf(G, i)][3])).sort((a, b) => rateOf(G, b) - rateOf(G, a));
-    out.push({ii, it, t: abType(it[1]), src: rows, hunt, boss, best: [...hunt, ...boss].reduce((x, i) => rateOf(G, i) > rateOf(G, x) ? i : x, mons[0]), nb: rows.length - mons.length, nmo: mons.length});
-  }
-  for(const r of out) r.rate = rateOf(G, r.best);
-  return out;
-}
-function abCell(G, a){
-  if(!a.length) return '';
-  const i = a[0], m = G.mons[srcOf(G, i)];
-  return `<div class="abs"><b>${esc(m[1])}</b> <span class="sub" style="display:inline">Lv.${m[2]} · ${esc(G.tiers[m[3]] || '')}</span></div>
-    <div class="sub drmap">${srcWhere(G, i)}</div><div><b class="dg">${nu(rateStr(rateOf(G, i)))}</b> <span class="sub" style="display:inline">${oneInT(rateOf(G, i), '마리')}</span>${a.length > 1 ? `<span class="cfb c3">+${nf(a.length - 1)}곳</span>` : ''}</div>`;
-}
-function pageAb(G){
-  const all = abRows(G), q = DR.q.toLowerCase().replace(/\s+/g, '');
-  const types = [...new Set(all.map(r => r.t).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
-  if(DR.abt && !types.includes(DR.abt)) DR.abt = '';
-  const nBoth = all.filter(r => r.hunt.length && r.boss.length).length, nHunt = all.filter(r => r.hunt.length).length, nBoss = all.filter(r => !r.hunt.length).length;
-  let res = all.filter(r => (!DR.abt || r.t === DR.abt)
-    && (DR.abw === 'both' ? r.hunt.length && r.boss.length : DR.abw === 'hunt' ? r.hunt.length : DR.abw === 'boss' ? !r.hunt.length : true)
-    && (!q || G.itemL[r.ii].includes(q) || r.src.some(i => !isBox(G, i) && (srcNameL(G, i).includes(q) || srcMaps(G, i).some(p => G.mapL[p].includes(q))))));
-  res.sort((a, b) => (b.hunt.length ? 1 : 0) - (a.hunt.length ? 1 : 0) || (b.hunt.length ? rateOf(G, b.hunt[0]) - rateOf(G, a.hunt[0]) : 0) || b.rate - a.rate || a.it[1].localeCompare(b.it[1], 'ko'));
-  const sel = DR.abi >= 0 ? all.find(r => r.ii === DR.abi) : null;
-  if(DR.abi >= 0 && !sel){ DR.abi = -1; saveDR(); }
-  const kp = [['몬스터가 주는 북', kv(nf(all.length), '종'), '보스 · 네임드 · 일반 · 정예 전체'], ['일반 · 정예도 줌', kv(nf(nHunt), '종'), `그중 보스 · 네임드도 주는 것 ${nf(nBoth)}종`],
-    ['보스 · 네임드만', kv(nf(nBoss), '종'), '일반 · 정예 몬스터는 주지 않음'], ['드랍 몬스터', kv(nf(new Set(all.flatMap(r => r.src.filter(i => !isBox(G, i)).map(i => srcOf(G, i)))).size), '종'), '어빌리티 북을 1종 이상 주는 몬스터']];
-  const ctrls = `<div class="ctrls"><input class="q" data-in="dr-q" value="${esc(DR.q)}" placeholder="어빌리티 · 몬스터 · 사냥터 이름" style="width:240px">
-      <span class="lbl">나오는 곳</span>${seg('ab-w', DR.abw, [['', '전체 ' + all.length], ['both', '보스 · 몹 둘 다 ' + nBoth], ['hunt', '몹에서도 ' + nHunt], ['boss', '보스 · 네임드만 ' + nBoss]])}</div>
-    <div class="ctrls"><span class="lbl">종류</span>${seg('ab-t', DR.abt, [['', '전체'], ...types.map(t => [t, t])])}
-      ${DR.q || DR.abt || DR.abw ? '<button class="btn" data-act="ab-reset">조건 지우기</button>' : ''}</div>`;
-  const list = res.length ? `<div class="tbl" style="margin:0;border:0"><table class="rk drt abt"><tr><th class="l">어빌리티 북</th><th class="hide-s">종류</th><th class="l">일반 · 정예 몬스터 (최고 확률)</th><th class="l">보스 · 네임드 (최고 확률)</th><th class="hide-s">나오는 곳</th></tr>
-      ${res.map(r => `<tr class="rkrow" data-act="ab-item" data-v="${r.ii}" tabindex="0"><td class="l"><b style="color:${GRADE_C[r.it[2]] || ''}">${esc(r.it[1].replace(AB_RE, '').replace(/\s*\[[^\]]+\]\s*$/, '').trim())}</b><div class="sub">${gradeTag(G, r.it[2])}<span class="show-s"> · ${esc(r.t)}</span></div></td><td class="hide-s">${esc(r.t)}</td>
-        <td class="l">${r.hunt.length ? abCell(G, r.hunt) : '<span class="sub">일반 · 정예는 주지 않음</span>'}</td><td class="l">${r.boss.length ? abCell(G, r.boss) : '<span class="sub">보스 · 네임드는 주지 않음</span>'}</td>
-        <td class="hide-s">${r.hunt.length ? `몹 ${nf(r.hunt.length)}` : ''}${r.hunt.length && r.boss.length ? '<br>' : ''}${r.boss.length ? `보스 ${nf(r.boss.length)}` : ''}</td></tr>`).join('')}</table></div>`
-    : '<div class="empty" style="padding:14px 16px">조건에 맞는 어빌리티 북이 없습니다</div>';
-  return `<div class="kpis drkpis k4">${kp.map(([l, v, s]) => `<div class="kpi"><div class="lb">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('')}</div>
-    ${sel ? dropDetail(G, Object.assign({}, sel, {src: sel.src.slice()})) : `${ctrls}<div class="sec">어빌리티 북 <small>${nf(res.length)}종</small></div>${list}
-    <div class="sub" style="padding:8px 16px">몹 = 일반 · 정예 몬스터, 보스 = 보스 · 네임드${G.tiers.includes('기타') ? ' · 기타' : ''}. 칸마다 가장 잘 주는 몬스터 1곳을 보여 주며, 북을 누르면 모든 출처와 사냥터별 효율이 나옵니다. 여기 없는 어빌리티 북은 몬스터가 주지 않습니다 (상점 · 제작 · 상자 등).</div>`}`;
 }
 async function pageDrop(){
   const G = await loadDrops();
   if(!G) return blank('드랍율 데이터가 없습니다', DROPS_ERR === 'none'
     ? (D.local ? '프로그램 폴더에서 4_드랍DB만들기.bat 를 실행해 data\\web\\data\\drops.json 을 만드세요' : '저장소 site 폴더에 drops.l9e 를 올리면 다음 배포부터 보입니다 (사용 설명서 참고)')
     : esc(DROPS_ERR));
-  if(!G.boxes.length && DR.sk){ DR.sk = ''; saveDR(); }
-  const tabs = `<div class="ctrls drtab">${seg('dr-tab', DR.tab, [['all', '전체 드랍율'], ['ab', '어빌리티 북']])}</div>`;
   const res = dropSearch(G);
   const sel = DR.item >= 0 ? res.find(r => r.ii === DR.item) : null;
   const gs = new Set(DR.gs.split(',').filter(Boolean).map(Number));
   const mapOpts = G.maps.map((m, i) => [i, m]).sort((a, b) => a[1].localeCompare(b[1], 'ko'));
   const ng = Math.min(G.grades.length, 6);
-  const ctrls = `<div class="ctrls"><input class="q" data-in="dr-q" value="${esc(DR.q)}" placeholder="${G.boxes.length ? '아이템 · 몬스터 · 상자 · 사냥터 이름' : '아이템 · 몬스터 · 사냥터 이름'}" style="width:240px">
-      <span class="lbl">찾는 곳</span>${seg('dr-by', DR.by, [['', '전체'], ['item', '아이템'], ['mon', G.boxes.length ? '몬스터 · 상자' : '몬스터'], ['map', '사냥터']])}
+  const ctrls = `<div class="ctrls"><input class="q" data-in="dr-q" value="${esc(DR.q)}" placeholder="아이템 · 몬스터 · 상자 · 사냥터 이름" style="width:240px">
+      <span class="lbl">찾는 곳</span>${seg('dr-by', DR.by, [['', '전체'], ['item', '아이템'], ['mon', '몬스터 · 상자'], ['map', '사냥터']])}
       <span class="sp"></span><span class="lbl">정렬</span><select data-ch="dr-sort">${[['rate', '확률 높은 순'], ['grade', '등급 높은 순'], ['src', '나오는 곳 많은 순'], ['name', '이름 순']].map(([v, l]) => `<option value="${v}"${DR.sort === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
-    <div class="ctrls">${G.boxes.length ? `<span class="lbl">출처</span>${seg('dr-sk', DR.sk, [['', '전체'], ['mon', '몬스터'], ['box', '상자']])}` : ''}
+    <div class="ctrls"><span class="lbl">출처</span>${seg('dr-sk', DR.sk, [['', '전체'], ['mon', '몬스터'], ['box', '상자']])}
       <span class="lbl">등급</span><div class="seg">${G.grades.slice(0, ng).map((g, i) => `<button data-act="dr-g" data-v="${i}" class="${gs.has(i) ? 'on' : ''}" style="${gs.has(i) ? '' : `color:${GRADE_C[i] || ''}`}">${esc(g)}</button>`).join('')}</div>
       ${DR.sk === 'box' ? '' : `<span class="lbl">사냥터</span><select data-ch="dr-map"><option value="-1">전체</option>${mapOpts.map(([i, m]) => `<option value="${i}"${DR.map === i ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>
       <span class="lbl">몬스터</span><select data-ch="dr-tier"><option value="-1">전체</option>${G.tiers.map((t, i) => `<option value="${i}"${DR.tier === i ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`}
@@ -2303,16 +2256,15 @@ async function pageDrop(){
     : `<div class="empty" style="padding:14px 16px">조건에 맞는 아이템이 없습니다${G.boxes.length ? '' : ' (이 드랍표에는 상자 내용물이 없습니다)'}</div>`;
   const b0 = dropBase(G);
   return `<section class="ov fr">${NODES}
-    <div class="bar"><span class="sid g">드랍율</span><span style="margin-left:auto;font-size:12px;color:var(--dim)">몬스터 ${nf(G.mons.length)}종${G.boxes.length ? ` · 상자 ${nf(G.boxes.length)}종` : ''} · 아이템 ${nf(G.items.length)}종</span></div>
+    <div class="bar"><span class="sid g">드랍율</span><span style="margin-left:auto;font-size:12px;color:var(--dim)">몬스터 ${nf(G.mons.length)}종 · 상자 ${nf(G.boxes.length)}종 · 아이템 ${nf(G.items.length)}종</span></div>
     <div class="drbase"><span>드랍표 기준 <b>${esc(b0.d || G.ver || '알 수 없음')}</b></span>${b0.gv ? `<span>게임 버전 <b>${esc(b0.gv)}</b></span>` : ''}<span>출처 <b>로드나인 PC 클라이언트 데이터</b></span>${b0.made ? `<span class="sub">표 만든 날 ${esc(b0.made)}</span>` : ''}</div>
     ${cgNote(`아이템 · 몬스터 · 상자 · 사냥터 이름으로 찾고, 출처(몬스터/상자) · 등급 · 사냥터 · 몬스터 구분으로 좁힐 수 있습니다. 아이템을 누르면 어디서 가장 잘 나오는지 보여 줍니다.
       <br><b>몬스터 드랍율</b> = 1마리 처치당 기대 획득 횟수(%) — 낮을 때는 드랍 확률과 같고, 골드처럼 여러 번 나오는 항목은 100%를 넘을 수 있습니다.
       <br><b>상자 확률</b> = 상자 1개를 열 때 나올 확률(%) — 여러 칸에서 나오면 합산, 100%를 넘으면 기대 개수. '조건 지급 의심' 상자는 직업 · 조건에 따라 하나만 받을 수 있어 확률을 그대로 믿으면 안 됩니다.
       <br><b>몬스터 효율</b> = 1,000마리 잡을 때 기대 개수(드랍율 × 평균 수량). <b>사냥터 효율</b> = 그 사냥터 몬스터를 고르게 1,000마리 잡을 때 기대 개수 — 기본은 늘 사냥하는 일반 · 정예만 (보스 · 네임드는 가끔 나오므로 따로 고를 수 있음).
       <br>${esc(G.note || '이벤트 한정 드랍 · 레벨 차이 보정 · 서버 보정은 반영하지 않았습니다')}. 게임 패치 뒤에는 데이터를 다시 만들어야 합니다.`)}
-    ${tabs}
-    ${DR.tab === 'ab' ? pageAb(G) : `${ctrls}
-    ${sel ? dropDetail(G, sel) : `<div class="sec">검색 결과 <small>${nf(res.length)}개</small></div>${list}`}`}
+    ${ctrls}
+    ${sel ? dropDetail(G, sel) : `<div class="sec">검색 결과 <small>${nf(res.length)}개</small></div>${list}`}
   </section>`;
 }
 
@@ -2693,12 +2645,7 @@ document.addEventListener('click', async ev => {
     else if(act === 'dr-reset'){ Object.assign(DR, {q: '', by: '', map: -1, tier: -1, gs: '', sk: '', item: -1, more: 60}); saveDR(); await render(); }
     else if(act === 'dr-sk'){ DR.sk = b.dataset.v; if(DR.sk === 'box'){ DR.map = -1; DR.tier = -1; } DR.more = 60; DR.item = -1; saveDR(); await render(); }
     else if(act === 'dr-item'){ DR.item = Number(b.dataset.v); DR.dmore = 40; saveDR(); await render(); window.scrollTo({top: ($('#main').offsetTop || 0) - 10}); }
-    else if(act === 'dr-close'){ if(DR.tab === 'ab') DR.abi = -1; else DR.item = -1; saveDR(); await render(); }
-    else if(act === 'dr-tab'){ DR.tab = b.dataset.v; DR.q = ''; saveDR(); await render(); }
-    else if(act === 'ab-item'){ DR.abi = Number(b.dataset.v); DR.dmore = 40; saveDR(); await render(); window.scrollTo({top: ($('#main').offsetTop || 0) - 10}); }
-    else if(act === 'ab-w'){ DR.abw = b.dataset.v; DR.abi = -1; saveDR(); await render(); }
-    else if(act === 'ab-t'){ DR.abt = b.dataset.v; DR.abi = -1; saveDR(); await render(); }
-    else if(act === 'ab-reset'){ Object.assign(DR, {q: '', abt: '', abw: '', abi: -1}); saveDR(); await render(); }
+    else if(act === 'dr-close'){ DR.item = -1; saveDR(); await render(); }
     else if(act === 'dr-eb'){ DR.eb = b.dataset.v; saveDR(); await render(); }
     else if(act === 'dr-view'){ DR.view = b.dataset.v; saveDR(); await render(); }
     else if(act === 'dr-more'){ DR.more += 60; await render(); }
@@ -2813,7 +2760,7 @@ document.addEventListener('input', e => {
   if(e.target.dataset?.in === 'tr-q'){ TRF.q = e.target.value; TRF.page = 0; saveTRF(); clearTimeout(QT); QT = setTimeout(render, 250); }
   if(e.target.dataset?.in === 'cg-q'){ CG.q = e.target.value; cgResetMore(); clearTimeout(QT); QT = setTimeout(render, 250); }
   if(e.target.id === 'gcmText') GCD[e.target.dataset.gk] = e.target.value;
-  if(e.target.dataset?.in === 'dr-q'){ DR.q = e.target.value; DR.more = 60; DR.item = -1; DR.abi = -1; saveDR(); clearTimeout(QT); QT = setTimeout(render, 250); }
+  if(e.target.dataset?.in === 'dr-q'){ DR.q = e.target.value; DR.more = 60; DR.item = -1; saveDR(); clearTimeout(QT); QT = setTimeout(render, 250); }
   if(e.target.dataset?.in === 'rk-q'){ RK.q = e.target.value; RK.page = 0; clearTimeout(QT); QT = setTimeout(render, 250); }
   const mk = e.target.dataset?.memo;
   if(mk){ const st = e.target.closest('.memo-in')?.querySelector('.memo-st'); if(st){ const dirty = e.target.value !== memoGet(mk); st.textContent = dirty ? '등록 안 됨' : (e.target.value ? '등록됨' : ''); st.classList.toggle('dirty', dirty); } }
