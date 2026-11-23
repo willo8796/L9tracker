@@ -338,6 +338,8 @@ LG_SP_DAY = 2            # 전문화: 하루 +2 까지 (감소 불가)
 LG_BP_LOW = 0.60         # 전투력: 예전의 60% 까지 하락 인정 (장비 교체)
 LG_BP_HIGH = 0.05        # 전투력: +5% + 하루 1%
 LG_SURE_GAP = 8.0        # 후보가 여럿일 때 1등이 2등보다 이만큼 높으면 확실
+LIKELY_PER_NEW = 2       # (v1.7.3) 한 캐릭터가 유력 후보로 나올 수 있는 사라진 캐릭터 수
+LIKELY_GAP = 8.0         # (v1.7.3) 유력 후보는 1등과 점수 차이가 이 안쪽인 것만
 LG_SURE_MIN = -16.0      # 후보가 한 명뿐이어도 점수가 이보다 낮으면(수치 차이가 큼) 확실 대신 유력 — 우연히 한 명만 맞은 다른 캐릭터 방지
 
 
@@ -374,11 +376,37 @@ def link_gate(old, new, gap):
     # 무기 레벨: 같은 무기 레벨이 그대로 이어지면 좋지만, 마스터리 체인지(상점 상품, 2026-11 업데이트 예정)로
     # 무기끼리 레벨을 바꿀 수 있으므로 무기별로 안 맞으면 '레벨 묶음'(작은 순 정렬)이 줄지 않았는지로 다시 봄
     ow, nw = old.get("wl") or {}, new.get("wl") or {}
+    # 같은 무기의 레벨이 어긋나면(줄거나 많이 오름) 레벨 묶음(낮은 순)이 맞는지 다시 봄 — 마스터리 체인지로 맞바꾼 경우는 묶음이 같음.
+    # 묶음도 STRICT_OFF 자리 이상 어긋나면 다른 캐릭터
     if any(c in nw and (nw[c] < lv or nw[c] > lv + 2 + gap) for c, lv in ow.items()):
         a, b = sorted(ow.values()), sorted(nw.values())
-        if len(a) == len(b) and any(y < x or y > x + 2 + gap for x, y in zip(a, b)):
+        if len(a) == len(b) and sum(1 for x, y in zip(a, b) if y < x - LG_ML_DOWN or y > x + 2 + gap) >= LG_STRICT_OFF:
             return None
+    # 마스터리(v1.7.3): 무기 종류 · 마스터리 체인지와 상관없이 '레벨 묶음'(높은 순)으로 비교.
+    # 맹신하지 않도록 가장 높은 레벨이 범위를 벗어나거나, 2자리 이상 벗어날 때만 다른 캐릭터로 봄 (1자리는 봐줌)
+    off, top = mastery_off(ow, nw, gap)
+    if top or off >= 2:
+        return None
     return {"ach": bool(oa and na)}
+
+
+LG_STRICT_OFF = 1        # 같은 무기 레벨이 어긋날 때 레벨 묶음이 이만큼 자리 어긋나면 다른 캐릭터
+LG_ML_DOWN = 2           # 마스터리 레벨: 이만큼 낮아지는 것까지 인정 (마스터리 체인지 · 표시 차이)
+LG_ML_UP = 2             # 마스터리 레벨: 2 + 이틀에 1 까지 오르는 것 인정
+
+
+def mastery_off(ow, nw, gap):
+    """마스터리 레벨 묶음(높은 순) 비교 → (범위를 벗어난 자리 수, 가장 높은 레벨이 벗어났는지). 레벨이 없으면 (0, False)"""
+    a, b = sorted(ow.values(), reverse=True), sorted(nw.values(), reverse=True)
+    k = min(len(a), len(b))
+    up = LG_ML_UP + gap // 2
+    bad = [y < x - LG_ML_DOWN or y > x + up for x, y in zip(a[:k], b[:k])]
+    return sum(bad), bool(bad and bad[0])
+
+
+def has_info(fp):
+    """비교할 값이 있는 캐릭터인지 (업적점수 · 전문화 · 마스터리 중 하나라도). 모두 비어 있으면 전투력만으로는 같은 캐릭터를 가릴 수 없음"""
+    return bool(fp.get("ach") or fp.get("sp") or fp.get("wl"))
 
 
 def link_score(old, new, gap):
@@ -398,6 +426,9 @@ def link_score(old, new, gap):
         sc -= sum(abs(y - x) for x, y in zip(a, b)) / 2 + 1
     else:
         sc += len(common) - sum(nw[c] - ow[c] for c in common) / 2
+    # (v1.7.3) 레벨 묶음이 가까울수록 높게 — 무기 번호가 달라도 적용, 비중은 작게(상한 6)
+    a, b = sorted(ow.values(), reverse=True), sorted(nw.values(), reverse=True)
+    sc -= min(sum(max(0, x - y) + max(0, y - x - 1 - gap // 3) for x, y in zip(a, b)), 12) / 2
     if old.get("mc") is not None and old.get("mc") == new.get("mc"):
         sc += 2
     if isinstance(old.get("sp"), int) and isinstance(new.get("sp"), int):
@@ -427,6 +458,59 @@ def is_reroll(name, bp):
     # 전투력을 모르면(0 · 없음) 낮은 것으로 봄 — 리세마라 캐릭터는 전투력 · 업적이 비어 있는 경우가 많음 (v1.7.2)
     low = not isinstance(bp, (int, float)) or bp <= REROLL_BP
     return bool(name) and low and bool(_REROLL_RE.search(name))
+
+
+def prune_likely(moves, hist, cur, today):
+    """(v1.7.3) 예전에 쌓인 유력 줄도 새 기준으로 다시 거름: 마스터리 레벨 묶음이 안 맞거나, 비교할 값이 없는 캐릭터끼리
+    (이름도 안 닮음) 이어진 줄은 지우고, 한 캐릭터가 여러 사라진 캐릭터의 후보로 겹치면(날짜 상관없이) 점수 높은 2개만 남김"""
+    def fp_h(h):
+        lp = list(h["p"][-1]) + [None] * 7
+        m = h.get("m") or [lp[6], lp[3]]
+        return {"bp": lp[1], "ach": lp[2], "sp": lp[5], "wl": weapon_levels(m)}
+
+    def fp_c(c):
+        return {"bp": c["bp"], "ach": c["ach"], "sp": c["sp"], "wl": weapon_levels(c["m"])}
+    keep, n0 = [], 0
+    for m in moves:
+        if m.get("lv") != "유력" or not isinstance(m.get("d"), int) or m["d"] >= today:
+            keep.append(m)
+            continue
+        try:
+            fk, tk = f"{m['from'][0]}|{m['from'][1]}", f"{m['to'][0]}|{m['to'][1]}"
+            o = fp_h(hist[fk]) if fk in hist and hist[fk].get("p") else None
+            n = fp_c(cur[tk]) if tk in cur else (fp_h(hist[tk]) if tk in hist and hist[tk].get("p") else None)
+            rel = name_alike(m["from"][1], m["to"][1])
+            drop = False
+            if n is not None and not has_info(n) and not rel:
+                drop = True                       # 비교할 값이 없는 캐릭터
+            elif o is not None and n is not None:
+                gap = max(1, m["d"] - hist[fk]["p"][-1][0])
+                off, top = mastery_off(o["wl"], n["wl"], gap)
+                weak = not has_info(o) or (not (o["ach"] and n["ach"]) and not (o["wl"] and n["wl"]))
+                drop = top or off >= 2 or (weak and not rel)
+        except (KeyError, IndexError, TypeError):
+            drop = False
+        if drop:
+            n0 += 1
+        else:
+            keep.append(m)
+    # 같은 후보 캐릭터(날짜 상관없이)는 점수 높은 LIKELY_PER_NEW 개만 (같은 점수면 최근 것)
+    best = {}
+    for m in keep:
+        if m.get("lv") == "유력":
+            best.setdefault(tuple(m["to"]), []).append((m.get("score") or 0, m.get("d") or 0))
+    lim = {k: sorted(v, reverse=True)[:LIKELY_PER_NEW][-1][0] for k, v in best.items()}
+    out, cnt = [], {}
+    for m in sorted(keep, key=lambda x: -(x.get("d") or 0)):
+        if m.get("lv") == "유력":
+            k = tuple(m["to"])
+            if (m.get("score") or 0) < lim[k] or cnt.get(k, 0) >= LIKELY_PER_NEW:
+                n0 += 1
+                continue
+            cnt[k] = cnt.get(k, 0) + 1
+        out.append(m)
+    out.sort(key=lambda x: x.get("d") or 0)
+    return out, n0
 
 
 def reroll_move(m, hist, cur):
@@ -465,6 +549,16 @@ def name_assoc(a, b):
 
 
 ASSOC_GONE_DAYS = 30
+
+
+def name_alike(a, b):
+    """(v1.7.3) 이름이 닮았는지 — 번호만 붙은 경우 또는 숫자가 아닌 두 글자 이상이 겹침 (예: 깡깡신화 ↔ 신화깡깡)"""
+    if not a or not b:
+        return False
+    if name_related(a, b):
+        return True
+    a2 = {a[i:i + 2] for i in range(len(a) - 1)}
+    return any(not g.isdigit() and g in a2 for g in (b[i:i + 2] for i in range(len(b) - 1)))
 
 
 def name_related(a, b):
@@ -978,6 +1072,11 @@ class Builder:
                 g = link_gate(o, nf(nk), gap)
                 if not g or not move_ok(gk, h, c):
                     continue
+                # (v1.7.3) 비교할 값이 거의 없는 캐릭터(업적 · 전문화 · 마스터리 모두 비어 있음)이거나, 업적 0 끼리인데
+                # 마스터리도 한쪽이 비어 있으면 전투력만 비슷한 아무 캐릭터와 이어짐 → 이름이 닮은 경우에만 후보로
+                weak = not has_info(o) or not has_info(nf(nk)) or (not g["ach"] and not (o["wl"] and nf(nk)["wl"]))
+                if weak and not name_alike(gn, c["n"]):
+                    continue
                 sc = raw = link_score(o, nf(nk), gap)
                 if h.get("g") and h.get("g") == c["g"]:
                     sc += 3
@@ -1043,8 +1142,11 @@ class Builder:
             if gk in self.watch:     # 감시 중이던 캐릭터는 새 이름으로 감시 이어감
                 self.watch[nk] = max(self.watch.pop(gk), self.watch.get(nk, 0))
         # 유력: 연결하지 못한 사라진 캐릭터의 후보 (점수 상위 3명). 기준 밖(extra) 후보는 후보가 3명 이하일 때만
+        # (v1.7.3) 같은 캐릭터가 여러 사라진 캐릭터의 후보로 겹쳐 나오지 않도록: 한 캐릭터는 점수 높은 사라진 캐릭터 2명까지만,
+        # 한 사라진 캐릭터는 1등과 점수 차이가 LIKELY_GAP 이내인 후보만(최대 3명)
         seen_pair = {(tuple(m["from"]), tuple(m["to"])) for m in moves}
         likely = 0
+        top_g = {nk: {gk for _, gk in [x for x in r if x[1] not in used_g][:LIKELY_PER_NEW]} for nk, r in rev.items()}
         for gk, l in cands.items():
             if gk in used_g:
                 continue
@@ -1054,13 +1156,15 @@ class Builder:
             l = [x for x in l if x[1] not in used_n]
             if len(l) > 3:
                 l = [x for x in l if x[1] not in extra]
+            n_all = len(l)
+            l = [x for x in l if x[0] >= l[0][0] - LIKELY_GAP and gk in top_g.get(x[1], ())] if l else l
             for sc, nk, by_ach in l[:3]:
                 c = cand[nk]
                 if ((int(gw), gn), (c["w"], c["n"])) in seen_pair:
                     continue
                 likely += 1
                 mv = {"d": today, "from": [int(gw), gn], "to": [c["w"], c["n"]], "score": pct(sc), "lv": "유력",
-                      "n": len(l), "how": "지문" if by_ach else "수치",
+                      "n": n_all, "how": "지문" if by_ach else "수치",
                       "fs": [h.get("s") or 0, h.get("g") or ""], "ts": [c["s"], c["g"] or ""]}
                 if h.get("av") and c.get("av") and h["av"] != c["av"]:
                     mv["av"] = 1
@@ -1178,6 +1282,9 @@ class Builder:
         legal = make_legal(tr, wname, today)
         moves = [m for m in moves if m["d"] > today - MOVE_DAYS and (m.get("lv") not in ("확실", "유력") or legal_move(legal, m))
                  and not reroll_move(m, hist, cur)]      # 예전에 쌓인 리세마라 닉네임 변경도 정리 (v1.7.2)
+        moves, n_pr = prune_likely(moves, hist, cur, today)
+        if n_pr:
+            log(f"예전 유력 후보 {n_pr}건 정리 (마스터리 불일치 · 비교할 값 없음 · 같은 후보 겹침)")
         vis = {k: v for k, v in cur.items() if k not in self.hidden} if self.hidden else cur   # 오늘 chars 파일에 있는 캐릭터
         _dump(os.path.join(self.data, "gevents.json"), build_gevents(hist, vis, self.mcodes, today))
         _dump(os.path.join(self.data, "changes.json"),
