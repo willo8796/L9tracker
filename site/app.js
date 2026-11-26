@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.7.3';
+const VERSION = '1.8.0';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -217,7 +217,7 @@ async function loadMeta(){
   let m = null;
   try{ const r = await fetch('data/meta.json?t=' + Date.now(), {cache:'no-store'}); if(r.ok) m = await readData(r); }catch(e){}
   if(!m){ D.meta = null; return null; }
-  if(!D.meta || m.generated !== D.meta.generated){ D.worlds = {}; D.hist = {}; D.moves = null; D.sortCache = {}; D.gev = null; D.chg = null; }
+  if(!D.meta || m.generated !== D.meta.generated){ D.worlds = {}; D.hist = {}; D.moves = null; D.sortCache = {}; D.gev = null; D.chg = null; D.stl = null; }
   D.meta = m; D.gen = m.generated;
   return m;
 }
@@ -1418,6 +1418,21 @@ function movedTab(mv, ch){
 }
 const CGSORT = [['d', '날짜'], ['kind', '종류'], ['name', '캐릭터명'], ['world', '월드'], ['server', '서버'], ['bp', '전투력'], ['ml', '대표 마스터리'], ['sp', '전문화']];
 const CGDIR0 = {d: -1, kind: 1, name: 1, world: 1, server: 1, bp: -1, ml: -1, sp: -1};   // 처음 고를 때 방향
+// (v1.8.0) 이전 기간 정산 요약 — data/settle.json (없거나 비어 있으면 표시 안 함)
+async function settleData(){ if(!D.stl) D.stl = getJSON('data/settle.json').catch(() => null); return D.stl; }
+function settleBox(v){
+  if(!v || !v.phase || v.phase === '끝' && !(v.merged_total || v.missing)) return '';
+  const win = v.win && v.win[0] ? `${esc(String(v.win[0]).slice(5))} ~ ${esc(String(v.win[1]).slice(5))}` : '';
+  if(v.phase === '기간 중') return `<div class="stlbox"><div class="stlh"><span class="cfb c2">이전 기간 중</span> ${win} · 월드 · 서버를 옮긴 연결은 <b>잠정(유력)</b>으로만 표시하고, 기간이 끝나고 데이터가 갱신되면 <b>정산</b>에서 다시 판별합니다${v.pending ? ` · 지금 잠정 ${nf(v.pending)}건` : ''}</div></div>`;
+  const ph = {'신선도 대기': '데이터 갱신 확인 중', '드라이런': '정산 미리 보기(아직 적용 안 함)', '적용': '정산 적용', '적용 대기': '정산 적용 대기', '유력까지': '확정 보류 — 유력까지만', '끝': '정산 끝'}[v.phase] || v.phase;
+  const lk = (v.likely || []).map(r => `<div class="stlr"><span class="old">${esc(r.from[1])}</span> <small>${esc(wName(r.from[0]))}${r.from[2] ? ' ' + serverLabel(r.from[2]) : ''} · ${esc(r.from[3] || '길드 없음')}</small> → <a class="nmlink" data-act="char" data-w="${r.to[0]}" data-n="${esc(r.to[1])}"><b>${esc(r.to[1])}</b></a> <small>${esc(wName(r.to[0]))}${r.to[2] ? ' ' + serverLabel(r.to[2]) : ''} · ${esc(r.to[3] || '길드 없음')}</small>${r.all ? ' <span class="cfb c2">이름 · 길드 · 의상 모두 바뀜</span>' : ''} <small class="sub">· ${esc(r.why || '')}${r.n > 1 ? ` · 후보 ${r.n}명` : ''}</small></div>`).join('');
+  return `<div class="stlbox"><div class="stlh"><span class="cfb ${v.phase === '적용' || v.phase === '끝' ? 'c1' : 'c2'}">${esc(ph)}</span> 이전 기간 ${win}
+      · 확정 <b>${nf(v.merged_total || 0)}</b>건 · 직접 확인 <b>${nf(v.nlikely || 0)}</b>건 · 행방 불명 <b>${nf(v.missing || 0)}</b>명 <small class="sub">(사라진 ${nf(v.G || 0)} · 기간 중 처음 보인 ${nf(v.J || 0)})</small></div>
+    ${(v.reasons || []).length ? `<div class="stlw">${v.reasons.map(esc).join('<br>')}</div>` : ''}
+    ${lk ? `<details class="stld"><summary>직접 확인할 후보 상위 ${nf((v.likely || []).length)}건 (이름 · 길드 · 의상이 모두 바뀐 것 먼저)</summary>${lk}</details>` : ''}
+    ${(v.sus || []).length ? `<details class="stld"><summary>낮음(의심) 후보 ${nf(v.sus.length)}건 — 1등은 아니지만 이름 · 길드 · 의상이 모두 다른 수치 유사 캐릭터</summary>${v.sus.map(r => `<div class="stlr"><span class="old">${esc(r.from[1])}</span> <small>${esc(wName(r.from[0]))}</small> → <a class="nmlink" data-act="char" data-w="${r.to[0]}" data-n="${esc(r.to[1])}">${esc(r.to[1])}</a> <small>${esc(wName(r.to[0]))} · 전투력 ${nf(r.bp || 0)}</small></div>`).join('')}</details>` : ''}
+  </div>`;
+}
 async function pageChg(){
   if(!readyWorlds().length) return noData();
   const ch = await changes();
@@ -1506,7 +1521,8 @@ async function pageChg(){
       <span class="pi">${CG.page + 1} / ${pages} 쪽</span>
       <button class="btn" data-act="cg-page" data-p="${CG.page + 1}" ${CG.page < pages - 1 ? '' : 'disabled'}>다음</button><button class="btn" data-act="cg-page" data-p="${pages - 1}" ${CG.page < pages - 1 ? '' : 'disabled'}>끝</button></div>` : ''}`;
   }
-  return tabs + `<section class="ov fr" id="cgtop">${NODES}${head}${trModeBar(ch)}${body}</section>`;
+  const stl = settleBox(await settleData());
+  return tabs + `<section class="ov fr" id="cgtop">${NODES}${head}${stl}${trModeBar(ch)}${body}</section>`;
 }
 
 /* ============================================================ 통합레벨 계산기 */
@@ -2090,7 +2106,7 @@ function noData(){
   if(D.local) return blank('랭킹 · 통계 데이터가 아직 없습니다', `[갱신하기]를 누르면 전체 캐릭터 수집을 시작합니다. 월드 하나가 끝날 때마다 (약 15~25분) 바로 표시됩니다${c?.msg ? '<br>' + esc(c.msg) : ''}`);
   return blank('아직 수집된 데이터가 없습니다', '첫 수집이 끝나면 표시됩니다. 매일 12시쯤 자동으로 수집합니다');
 }
-function route(){ const r = (location.hash || '#my').slice(1); return ['my', 'guild', 'rank', 'top', 'stats', 'chg', 'drop', 'exp', 'lvl', 'track', 'help'].includes(r) ? r : r === 'fav' ? 'track' : 'my'; }
+function route(){ const r = (location.hash || '#my').slice(1); return ['my', 'guild', 'rank', 'top', 'stats', 'chg', 'names', 'drop', 'exp', 'lvl', 'track', 'help'].includes(r) ? r : r === 'fav' ? 'track' : 'my'; }
 let RENDERING = null;
 /* ============================================================ 드랍율 (v1.6.0 몬스터, v1.7.0 상자 추가)
    data/drops.json — dropdb.py 로 만든 작은 파일. 몬스터 드랍 줄(d)과 상자 내용물 줄(b)을 한 줄 번호로 다룸:
@@ -2268,6 +2284,54 @@ async function pageDrop(){
   </section>`;
 }
 
+/* ============================================================ 닉네임 이력 (v1.8.0)
+   changes.json 의 rn: [날짜, 판정(0 확실 · 1 유력), 전 월드, 전 서버, 전 닉네임, 전 길드, 후 월드, 후 서버, 후 닉네임, 후 길드, 지금 닉네임, 지금 월드]
+   변경 전 닉네임 · 변경 후 닉네임 · 그때 길드를 보고, 예전 닉네임으로 지금 캐릭터를 찾음 */
+const NM = Object.assign({q: '', by: '', w: 0, lv: -1, more: 100}, pickVals(lsJson('l9names', sessionStorage), {q: ['s', 40], by: ['e', ['', 'old', 'new', 'guild']], w: ['n', 0, 99], lv: ['n', -1, 1]}, {}));
+function saveNM(){ try{ sessionStorage.setItem('l9names', JSON.stringify({q: NM.q, by: NM.by, w: NM.w, lv: NM.lv})); }catch(e){} }
+function rnNow(x){ return x[10] === '?' ? null : {w: x[10] ? x[11] : x[6], n: x[10] || x[8]}; }
+function rnWhere(w, s, g){ return `${esc(wName(w))}${s ? ' ' + serverLabel(s) : ''} · ${g ? esc(g) : '<span class="sub" style="display:inline">길드 없음</span>'}`; }
+function rnMatch(x, q, by){
+  if(!q) return true;
+  const o = x[4].includes(q), n = x[8].includes(q) || (x[10] && x[10] !== '?' && x[10].includes(q)), g = (x[5] || '').includes(q) || (x[9] || '').includes(q);
+  return by === 'old' ? o : by === 'new' ? n : by === 'guild' ? g : o || n || g;
+}
+async function pageNames(){
+  const ch = await changes();
+  const rn = ch?.rn;
+  if(!Array.isArray(rn)) return blank('닉네임 이력이 아직 없습니다', '다음 수집(v1.8.0 수집기)부터 만들어집니다');
+  const q = NM.q.trim();
+  const ws = [...new Set(rn.flatMap(x => [x[2], x[6]]))].sort((a, b) => a - b);
+  const list = rn.filter(x => (NM.lv < 0 || x[1] === NM.lv) && (!NM.w || x[2] === NM.w || x[6] === NM.w) && rnMatch(x, q, NM.by));
+  const nSure = rn.filter(x => x[1] === 0).length;
+  const row = x => {
+    const now = rnNow(x), lk = x[1] === 1, mv = x[2] !== x[6] ? '월드 이전' : x[3] && x[7] && x[3] !== x[7] ? '서버 이전' : '';
+    return `<tr class="${now ? 'rkrow' : ''}" ${now ? `data-act="char" data-w="${now.w}" data-n="${esc(now.n)}"` : ''}>
+      <td class="dg" style="font-size:16px">${esc(dayStr(x[0]).slice(5))}</td>
+      <td>${lk ? '<span class="cfb c2" title="같은 캐릭터일 가능성이 높지만 확정은 아님">유력</span>' : '<span class="cfb c1">확실</span>'}${mv ? `<div class="sub">${mv}</div>` : ''}</td>
+      <td class="l"><span class="old"><b class="${q && x[4].includes(q) ? 'hit' : ''}">${esc(x[4])}</b></span><div class="sub">${rnWhere(x[2], x[3], x[5])}</div></td>
+      <td class="arrow">→</td>
+      <td class="l"><b class="${q && x[8].includes(q) ? 'hit' : ''}">${esc(x[8])}</b><div class="sub">${rnWhere(x[6], x[7], x[9])}</div></td>
+      <td class="l">${x[10] === '?' ? '<span class="sub">지금 안 보임</span>' : x[10] ? `<b>${esc(x[10])}</b><div class="sub">${esc(wName(x[11]))} · 그 뒤 또 바꿈</div>` : '<span class="sub">같음</span>'}</td></tr>`;
+  };
+  return `<section class="ov fr">${NODES}
+    <div class="bar"><span class="sid g">닉네임 이력</span><span style="margin-left:auto;font-size:12px;color:var(--dim)">최근 ${nf(MOVE_DAYS_UI)}일 · 확실 ${nf(nSure)}건 · 유력 ${nf(rn.length - nSure)}건</span></div>
+    ${cgNote(`닉네임을 바꾼 캐릭터의 <b>변경 전 닉네임 → 변경 후 닉네임</b>과 그때 <b>월드 · 서버 · 길드</b>를 보여 줍니다. 예전 닉네임으로 찾으면 지금 캐릭터를 알 수 있습니다 (줄을 누르면 캐릭터 정보).
+      <br><b>확실</b> = 수치 지문이 맞는 캐릭터가 하나뿐이라 같은 캐릭터로 이어 붙인 것, <b>유력</b> = 같은 캐릭터일 가능성이 높지만 후보가 여럿이거나 근거가 약한 것.
+      <br>'그 뒤 또 바꿈' = 그 다음에도 닉네임을 바꿔 지금은 다른 이름. 월드 이전과 함께 바꾼 이름도 들어 있습니다.`)}
+    <div class="ctrls"><input class="q" data-in="nm-q" value="${esc(NM.q)}" placeholder="닉네임 · 길드 이름" style="width:220px">
+      <span class="lbl">찾는 곳</span>${seg('nm-by', NM.by, [['', '전체'], ['old', '변경 전 닉네임'], ['new', '변경 후 · 지금 닉네임'], ['guild', '길드']])}</div>
+    <div class="ctrls"><span class="lbl">월드</span><select data-ch="nm-w"><option value="0">전체</option>${ws.map(w => `<option value="${w}"${NM.w === w ? ' selected' : ''}>${esc(wName(w))}</option>`).join('')}</select>
+      <span class="lbl">판정</span>${seg('nm-lv', String(NM.lv), [['-1', '전체'], ['0', '확실'], ['1', '유력']])}
+      ${NM.q || NM.by || NM.w || NM.lv >= 0 ? '<button class="btn" data-act="nm-reset">조건 지우기</button>' : ''}</div>
+    <div class="sec">닉네임 변경 <small>${nf(list.length)}건</small></div>
+    ${list.length ? `<div class="tbl" style="margin:0;border:0"><table class="rk nmt"><tr><th>날짜</th><th>판정</th><th class="l">변경 전 닉네임 · 그때 길드</th><th></th><th class="l">변경 후 닉네임 · 길드</th><th class="l">지금</th></tr>
+      ${list.slice(0, NM.more).map(row).join('')}</table></div>${cgMore('nm-more', list.length - NM.more, '건')}`
+      : `<div class="empty" style="padding:14px 16px">${q ? `'${esc(q)}' 이(가) 들어간 닉네임 변경 기록이 없습니다` : '기록이 없습니다'}</div>`}
+  </section>`;
+}
+
+const MOVE_DAYS_UI = 60;
 async function render(){
   if(RENDERING){ RENDERING.again = true; return RENDERING.p; }
   const st = {again: false};
@@ -2281,7 +2345,7 @@ async function render(){
       renderStatus(); renderTicker();
       let html = '';
       try{
-        html = r === 'rank' ? await pageRank() : r === 'top' ? await pageTop() : r === 'stats' ? await pageStats() : r === 'exp' ? pageExp() : r === 'lvl' ? pageLvl() : r === 'track' ? await pageTrack() : r === 'guild' ? await pageGuild() : r === 'chg' ? await pageChg() : r === 'drop' ? await pageDrop() : r === 'help' ? pageHelp() : await pageMy();
+        html = r === 'rank' ? await pageRank() : r === 'top' ? await pageTop() : r === 'stats' ? await pageStats() : r === 'exp' ? pageExp() : r === 'lvl' ? pageLvl() : r === 'track' ? await pageTrack() : r === 'guild' ? await pageGuild() : r === 'chg' ? await pageChg() : r === 'names' ? await pageNames() : r === 'drop' ? await pageDrop() : r === 'help' ? pageHelp() : await pageMy();
       }catch(e){ html = blank('불러오기 오류', esc(e.message || e)); }
       const focus = document.activeElement?.dataset?.in;
       const pos = focus ? document.activeElement.selectionStart : 0;
@@ -2389,9 +2453,11 @@ const SR = {q: '', hits: [], w: 0, s: 0, lim: 100, tok: 0};
 async function setSearchMode(m){
   SMODE = m; SR.tok++;
   $('#sTab').querySelectorAll('[data-st]').forEach(b => b.classList.toggle('on', b.dataset.st === m));
-  $('#sLabel').textContent = m === 'guild' ? '길드명' : '캐릭터 명';
-  $('#addName').placeholder = m === 'guild' ? '예: 별빛' : '예: 스타일러';
-  $('#sHint').innerHTML = NB(m === 'guild'
+  $('#sLabel').textContent = m === 'guild' ? '길드명' : m === 'old' ? '변경 전 닉네임' : '캐릭터 명';
+  $('#addName').placeholder = m === 'guild' ? '예: 별빛' : m === 'old' ? '예전에 쓰던 닉네임' : '예: 스타일러';
+  $('#sHint').innerHTML = NB(m === 'old'
+    ? '예전 닉네임으로 지금 캐릭터를 찾습니다 (최근 60일 닉네임 변경 · 월드 이전 기록). 결과를 누르면 지금 캐릭터 정보가 [캐릭터]에 표시됩니다. 전체 목록은 메뉴 [닉네임 이력].'
+    : m === 'guild'
     ? '모든 월드에서 한 번에 찾습니다. 길드명을 입력하고 [찾기] → 월드 · 서버로 좁힌 뒤 길드를 누르면 [길드]에 정보가 표시됩니다.<br>' + critText() + '입니다.'
     : '모든 월드에서 한 번에 찾습니다. 캐릭터 명 일부만 입력하고 [찾기] → 월드 · 서버로 좁힌 뒤 캐릭터를 누르면 [캐릭터]에 표시됩니다.<br>' + critText().replace(' 기준', '') + ' 캐릭터만 검색됩니다.');
   SR.q = ''; SR.hits = []; SR.w = 0; SR.s = 0; SR.lim = 100;
@@ -2417,7 +2483,13 @@ async function findNames(){
   $('#sFil').hidden = true;
   $('#cands').innerHTML = '<span class="spin"></span>찾는 중';
   try{
-    if(SMODE === 'guild'){
+    if(SMODE === 'old'){
+      const ch = await changes();
+      if(tok !== SR.tok || mode !== SMODE) return;
+      const seen = new Set();
+      SR.hits = (ch?.rn || []).filter(x => x[4].includes(q)).filter(x => { const k = x[2] + '|' + x[4] + '|' + x[6] + '|' + x[8]; if(seen.has(k)) return false; seen.add(k); return true; })
+        .map(x => { const now = rnNow(x); return {w: now ? now.w : x[6], s: x[7], n: now ? now.n : x[8], rn: x, gone: !now}; });
+    } else if(SMODE === 'guild'){
       const gh = (await findGuilds(q)).map(g => ({w: g.w, s: g.s, g}));
       if(tok !== SR.tok || mode !== SMODE) return;
       SR.hits = gh;
@@ -2445,7 +2517,7 @@ function drawCands(){
   const all = SR.hits, guild = SMODE === 'guild';
   if(!all.length){
     $('#sFil').hidden = true;
-    $('#cands').innerHTML = SEMPTY(guild ? '찾는 길드가 없습니다 — 길드원이 모두 수집 기준 밖이면 검색되지 않습니다.' : '후보 없음 — 수집 기준 밖이면 검색되지 않습니다.');
+    $('#cands').innerHTML = SEMPTY(guild ? '찾는 길드가 없습니다 — 길드원이 모두 수집 기준 밖이면 검색되지 않습니다.' : SMODE === 'old' ? '이 닉네임에서 바뀐 기록이 없습니다 (최근 60일). 지금도 그 이름을 쓰면 [캐릭터] 탭에서 찾으세요.' : '후보 없음 — 수집 기준 밖이면 검색되지 않습니다.');
     return;
   }
   // 월드별 · 서버별 개수
@@ -2461,7 +2533,9 @@ function drawCands(){
     + (SR.w && sc.size ? `<div class="sfr"><span class="lbl">서버</span><div class="chips">${chip('data-ss', 0, SR.s, '전체', inW.length)}${[...sc.keys()].sort((a, b) => a - b).map(s => chip('data-ss', s, SR.s, serverLabel(s), sc.get(s))).join('')}</div></div>` : ''));
   $('#sFil').hidden = false;
   const gn = ST.gnote || {};
-  const item = guild
+  const item = SMODE === 'old'
+    ? x => { const r = x.rn; return `<button type="button" data-w="${Number(x.w)}" data-n="${esc(x.n)}"${x.gone ? ' disabled' : ''}><span class="old">${esc(r[4])}</span> <small style="color:var(--dim)">${esc(wName(r[2]))}${r[3] ? ' ' + serverLabel(r[3]) : ''} · ${esc(r[5] || '길드 없음')}</small> → <b>${esc(x.n)}</b> <small style="color:var(--dim)">${esc(wName(x.w))} · ${esc(r[9] || '길드 없음')} · ${esc(dayStr(r[0]).slice(5))}${r[1] ? ' · 유력' : ''}${x.gone ? ' · 지금 안 보임' : ''}</small></button>`; }
+    : guild
     ? x => { const g = x.g, nc = (gn[g.k] || []).length; return `<button type="button" data-g="${esc(g.k)}"><b>${esc(g.g)}</b> <small style="color:var(--dim)">${esc(gLabel(g))} · ${nf(g.rows.length)}명 · 평균 ${krShort(g.avg)}</small>${nc ? `<span class="cfb c3">코멘트 ${nc}</span>` : ''}</button>`; }
     : x => `<button type="button" data-w="${Number(x.w)}" data-n="${esc(x.n)}">${esc(x.n)} <small style="color:var(--dim)">${esc(wName(x.w))}${x.r ? ` ${serverLabel(x.r[C.s])} · ${esc(x.r[C.g] || '길드 없음')} · ${krShort(x.r[C.bp])}` : ' · 수집 데이터에 없음 (누르면 사이트에서 조회)'}</small></button>`;
   $('#cands').innerHTML = NB(view.slice(0, SR.lim).map(item).join('')
@@ -2640,6 +2714,10 @@ document.addEventListener('click', async ev => {
     else if(act === 'cg-mcf'){ CG.mcf = Number(b.dataset.v); CG.mv = 24; saveCG(); await render(); }
     else if(act === 'cg-mk'){ CG.mk = Number(b.dataset.v); CG.mv = 24; saveCG(); await render(); }
     else if(act === 'cg-msort'){ CG.msort = b.dataset.v; CG.mv = 24; saveCG(); await render(); }
+    else if(act === 'nm-by'){ NM.by = b.dataset.v; NM.more = 100; saveNM(); await render(); }
+    else if(act === 'nm-lv'){ NM.lv = Number(b.dataset.v); NM.more = 100; saveNM(); await render(); }
+    else if(act === 'nm-reset'){ Object.assign(NM, {q: '', by: '', w: 0, lv: -1, more: 100}); saveNM(); await render(); }
+    else if(act === 'nm-more'){ NM.more += 200; await render(); }
     else if(act === 'dr-by'){ DR.by = b.dataset.v; DR.more = 60; DR.item = -1; saveDR(); await render(); }
     else if(act === 'dr-g'){ const s = new Set(DR.gs.split(',').filter(Boolean)); s.has(b.dataset.v) ? s.delete(b.dataset.v) : s.add(b.dataset.v); DR.gs = [...s].sort().join(','); DR.more = 60; DR.item = -1; saveDR(); await render(); }
     else if(act === 'dr-reset'){ Object.assign(DR, {q: '', by: '', map: -1, tier: -1, gs: '', sk: '', item: -1, more: 60}); saveDR(); await render(); }
@@ -2748,6 +2826,7 @@ document.addEventListener('change', e => {
   else if(t === 'tr-w'){ TRF.w = Number(e.target.value); TRF.page = 0; saveTRF(); render(); }
   else if(t === 'tr-sort'){ TRF.sort = e.target.value; saveTRF(); render(); }
   else if(t === 'cg-w'){ CG.w = Number(e.target.value); CG.s = 0; CG.page = 0; CG.mv = 24; CG.asm = 24; CG.ldm = 24; CG.gom = 50; saveCG(); render(); }
+  else if(t === 'nm-w'){ NM.w = Number(e.target.value); NM.more = 100; saveNM(); render(); }
   else if(t === 'dr-sort'){ DR.sort = e.target.value; DR.more = 60; saveDR(); render(); }
   else if(t === 'dr-map'){ DR.map = Number(e.target.value); DR.more = 60; DR.item = -1; saveDR(); render(); }
   else if(t === 'dr-tier'){ DR.tier = Number(e.target.value); DR.more = 60; DR.item = -1; saveDR(); render(); }
@@ -2760,6 +2839,7 @@ document.addEventListener('input', e => {
   if(e.target.dataset?.in === 'tr-q'){ TRF.q = e.target.value; TRF.page = 0; saveTRF(); clearTimeout(QT); QT = setTimeout(render, 250); }
   if(e.target.dataset?.in === 'cg-q'){ CG.q = e.target.value; cgResetMore(); clearTimeout(QT); QT = setTimeout(render, 250); }
   if(e.target.id === 'gcmText') GCD[e.target.dataset.gk] = e.target.value;
+  if(e.target.dataset?.in === 'nm-q'){ NM.q = e.target.value; NM.more = 100; saveNM(); clearTimeout(QT); QT = setTimeout(render, 250); }
   if(e.target.dataset?.in === 'dr-q'){ DR.q = e.target.value; DR.more = 60; DR.item = -1; saveDR(); clearTimeout(QT); QT = setTimeout(render, 250); }
   if(e.target.dataset?.in === 'rk-q'){ RK.q = e.target.value; RK.page = 0; clearTimeout(QT); QT = setTimeout(render, 250); }
   const mk = e.target.dataset?.memo;
