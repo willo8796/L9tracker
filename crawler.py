@@ -286,7 +286,7 @@ def match_score(old, new):
     return round(100 * (0.5 + 0.5 * s), 1) if s > 0 else 0.0
 
 
-LINK_DAYS = 14   # 사라진 뒤 이 기간 안에 다시 나타나면 이어 붙임 (이전 기간에는 며칠씩 접속하지 않기도 함)
+LINK_DAYS = 21   # 사라진 뒤 이 기간 안에 다시 나타나면 이어 붙임 (이전 기간에는 며칠씩 접속하지 않기도 함 · v1.8.0 14→21)
 WATCH_DAYS = 30  # 이전 · 닉네임 변경으로 연결된 캐릭터를 기준 밖이어도 계속 수집하는 기간
 
 
@@ -338,6 +338,8 @@ LG_SP_DAY = 2            # 전문화: 하루 +2 까지 (감소 불가)
 LG_BP_LOW = 0.60         # 전투력: 예전의 60% 까지 하락 인정 (장비 교체)
 LG_BP_HIGH = 0.05        # 전투력: +5% + 하루 1%
 LG_SURE_GAP = 8.0        # 후보가 여럿일 때 1등이 2등보다 이만큼 높으면 확실
+LG_RELAX_ACH = 0.02      # (v1.8.0) 이전 기간 · 정산 때 업적 상한 최소 +2% (이것으로만 통과하면 유력까지)
+LG_RELAX_BP = 0.50       # (v1.8.0) 이전 기간 · 정산 때 전투력 하한 0.5배
 LIKELY_PER_NEW = 2       # (v1.7.3) 한 캐릭터가 유력 후보로 나올 수 있는 사라진 캐릭터 수
 LIKELY_GAP = 8.0         # (v1.7.3) 유력 후보는 1등과 점수 차이가 이 안쪽인 것만
 LG_SURE_MIN = -16.0      # 후보가 한 명뿐이어도 점수가 이보다 낮으면(수치 차이가 큼) 확실 대신 유력 — 우연히 한 명만 맞은 다른 캐릭터 방지
@@ -356,14 +358,21 @@ def weapon_levels(m):
     return out
 
 
-def link_gate(old, new, gap):
+def link_gate(old, new, gap, relax=False):
     """같은 캐릭터일 수 있는지 (직업은 보지 않음). old/new: dict(bp, ach, sp, wl={무기: 레벨}).
-    → None(불가) 또는 {'ach': 업적점수로 비교했는지}"""
+    → None(불가) 또는 {'ach': 업적점수로 비교했는지, 'relax': 완화 조건으로만 통과했는지}
+    relax(v1.8.0, 이전 기간 · 정산 때만): 업적 상한 최소 +2% · 전투력 하한 0.5배까지 — 이것으로만 통과하면 유력까지"""
+    if relax:
+        g = link_gate(old, new, gap)
+        if g:
+            return g
     gap = max(1, gap)
     oa, na = old.get("ach") or 0, new.get("ach") or 0
+    ach_hi = max(LG_RELAX_ACH, LG_ACH_DAY * gap) if relax else LG_ACH_DAY * gap
+    bp_lo = LG_RELAX_BP if relax else LG_BP_LOW
     if oa and na:
         r = (na - oa) / oa
-        if r < -LG_ACH_DOWN or r > LG_ACH_DAY * gap:
+        if r < -LG_ACH_DOWN or r > ach_hi:
             return None
     elif oa or na:
         return None             # 한쪽만 업적점수가 있으면 다른 캐릭터
@@ -371,7 +380,7 @@ def link_gate(old, new, gap):
     if isinstance(os_, int) and isinstance(ns, int) and (ns < os_ or ns > os_ + LG_SP_DAY * gap):
         return None
     ob, nb = old.get("bp") or 0, new.get("bp") or 0
-    if ob and nb and (nb < ob * LG_BP_LOW or nb > ob * (1 + LG_BP_HIGH + 0.01 * gap)):
+    if ob and nb and (nb < ob * bp_lo or nb > ob * (1 + LG_BP_HIGH + 0.01 * gap)):
         return None
     # 무기 레벨: 같은 무기 레벨이 그대로 이어지면 좋지만, 마스터리 체인지(상점 상품, 2026-11 업데이트 예정)로
     # 무기끼리 레벨을 바꿀 수 있으므로 무기별로 안 맞으면 '레벨 묶음'(작은 순 정렬)이 줄지 않았는지로 다시 봄
@@ -387,7 +396,7 @@ def link_gate(old, new, gap):
     off, top = mastery_off(ow, nw, gap)
     if top or off >= 2:
         return None
-    return {"ach": bool(oa and na)}
+    return {"ach": bool(oa and na), "relax": bool(relax)}
 
 
 LG_STRICT_OFF = 1        # 같은 무기 레벨이 어긋날 때 레벨 묶음이 이만큼 자리 어긋나면 다른 캐릭터
@@ -402,6 +411,21 @@ def mastery_off(ow, nw, gap):
     up = LG_ML_UP + gap // 2
     bad = [y < x - LG_ML_DOWN or y > x + up for x, y in zip(a[:k], b[:k])]
     return sum(bad), bool(bad and bad[0])
+
+
+def valid_point(h):
+    """(v1.8.0) 마지막 '유효점'(업적 > 0) — 이전 직후 0 · 빈 값이 지문을 오염시키지 않게. 없으면 마지막 점"""
+    for p in reversed(h.get("p") or []):
+        if len(p) > 2 and p[2]:
+            return p
+    return h["p"][-1]
+
+
+def fresh_evidence(old, new):
+    """(v1.8.0) 도착자가 기준 지문 이후 실제로 갱신됐다는 증거: 업적 또는 전문화가 바뀜 (전투력 단독은 인정 안 함)"""
+    oa, na = old.get("ach") or 0, new.get("ach") or 0
+    os_, ns = old.get("sp"), new.get("sp")
+    return bool(na and oa and na != oa) or (isinstance(os_, int) and isinstance(ns, int) and ns != os_)
 
 
 def has_info(fp):
@@ -569,6 +593,371 @@ def name_related(a, b):
         if y.startswith(x) and y[len(x):].isdigit():
             return True
     return False
+
+
+# ------------------------------------------------------------------ (v1.8.0) 이전 기간 정산
+# 이전 기간 중에는 월드 · 서버가 다른 연결을 확정하지 않고, 기간이 끝난 뒤 '정산'에서 기간 전체의 사라진 캐릭터(G) ×
+# 기간 중 처음 보인 캐릭터(J)를 다시 비교해 판별한다 (전문가 설계 v3, 비평가 3명 검수 통과).
+#  - 신선도: 기간 끝(e) 이후 데이터가 실제로 갱신됐는지(이어서 보인 캐릭터의 업적 변화율 · 도착자 빈 값 비율) 처음 통과한 날 = F
+#  - F 회차: 드라이런(적용 안 함, 유력까지) / 그 다음 성공 회차부터 F+SETTLE_LOCK 까지: 자동 안전 게이트를 모두 통과하면 병합
+#  - 병합은 data/settle_undo.json 에 되돌릴 기록을 남김 (SETTLE_UNDO_ALL=True 로 올리면 다음 수집 때 모두 되돌림)
+SETTLE_OFF = False        # True 면 정산 병합을 하지 않음 (끄기 전용 안전 스위치)
+SETTLE_UNDO_ALL = False   # True 면 다음 수집 때 settle_undo.json 의 병합을 모두 되돌림 (문제가 생겼을 때 리드가 켬)
+SETTLE_DAYS = 21          # 이전 기간 끝난 뒤 정산을 시도하는 기간(일)
+SETTLE_LOCK = 8           # F 로부터 이 날까지 병합 시도 (F+1 다음 성공 회차 ~ F+8)
+SETTLE_UNDO_DAYS = 14     # 되돌릴 기록 보관 기간(일)
+SETTLE_DECOY_MAX = 400    # 데코이(이름 그대로인 캐릭터를 가짜로 사라지게 해 엉뚱한 확정이 붙는지) 표본 수
+SETTLE_DECOY_MIN = 188    # 오확정 0건일 때 Wilson 95% 상한이 2% 이하가 되는 최소 표본
+SETTLE_GAP_HI = 12.0      # 데코이 표본이 모자라거나 오확정이 나왔을 때 올리는 '점수 차' 기준
+SETTLE_MAX_FRAC = 0.5     # 병합 건수가 사라진 캐릭터의 이 비율을 넘으면 이상으로 보고 적용 포기
+SETTLE_SUS_MAX = 100      # 낮음(의심) 후보 최대 건수
+FRESH_TEMP = 0.15         # 평시 기록이 없을 때 임시 기준: 이어서 보인 캐릭터 중 업적이 바뀐 비율
+FRESH_REL = 0.70          # 평시 기록이 있을 때: 평시 중앙값의 이 비율 이상
+FRESH_BLANK = 0.05        # 도착자 중 업적 0 비율이 이보다 작아야 함
+
+
+def wilson_hi(x, n, z=1.96):
+    if n <= 0:
+        return 1.0
+    p = x / n
+    d = 1 + z * z / n
+    c = p + z * z / (2 * n)
+    r = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return (c + r) / d
+
+
+def _fp_hist(h, pt=None):
+    lp = list(pt or valid_point(h)) + [None] * 7
+    m = h.get("m") or [lp[6], lp[3]]
+    return {"bp": lp[1], "ach": lp[2], "sp": lp[5], "wl": weapon_levels(m), "mc": m[0] if m else None}
+
+
+def _fp_cur(c):
+    return {"bp": c["bp"], "ach": c["ach"], "sp": c["sp"], "wl": weapon_levels(c["m"]), "mc": c.get("mc")}
+
+
+WHY = {}   # (사라진 키, 후보 키) → 확정하지 못한 이유 (정산 화면용)
+
+
+def settle_match(G, J, hist, cur, today, tr, wname, gapthr):
+    """G: 사라진 키, J: 기간 중 처음 보인 키 → (cands{gk:[(점수, nk, 확정가능)]}, rev{nk:[(점수, gk)]}, pairs[(gk, nk, 점수, how)])"""
+    jl = sorted(J, key=lambda k: cur[k]["ach"] or 0)
+    ja = [cur[k]["ach"] or 0 for k in jl]
+    jfp = {k: _fp_cur(cur[k]) for k in jl}
+    cands = {}
+    for gk in G:
+        h = hist[gk]
+        lp = valid_point(h)
+        o = _fp_hist(h, lp)
+        gap = max(1, today - lp[0])
+        gw = int(gk.split("|", 1)[0])
+        gn = h.get("on") or gk.split("|", 1)[1]
+        oa = o["ach"] or 0
+        hi_r = max(LG_RELAX_ACH, LG_ACH_DAY * gap)
+        if oa:
+            lo, hi = bisect.bisect_left(ja, oa * (1 - LG_ACH_DOWN) - 1e-9), bisect.bisect_right(ja, oa * (1 + hi_r) + 1e-9)
+        else:
+            lo, hi = 0, bisect.bisect_right(ja, 0)
+        g_last = h["p"][-1][0]
+        l = []
+        for nk in jl[lo:hi]:
+            c, n = cur[nk], jfp[nk]
+            first = hist[nk]["p"][0][0] if nk in hist and hist[nk].get("p") else today
+            g = link_gate(o, n, gap, True)
+            if not g:
+                continue
+            if c["w"] != gw:
+                if not tr.ok("world", g_last, first, wname.get(gw, gw), wname.get(c["w"], c["w"])):
+                    continue
+            elif h.get("s") and c["s"] and h["s"] != c["s"]:
+                if not tr.ok("server", g_last, first, wname.get(gw, gw)):
+                    continue
+            elif is_reroll(gn, o["bp"]) or is_reroll(c["n"], c["bp"]):
+                continue
+            weak = not has_info(o) or not has_info(n) or (not g["ach"] and not (o["wl"] and n["wl"]))
+            if weak and not name_alike(gn, c["n"]):
+                continue
+            sc = raw = link_score(o, n, gap)
+            if h.get("g") and h.get("g") == c["g"]:
+                sc += 3
+            if name_related(gn, c["n"]):
+                sc += 3
+            if h.get("av") and h.get("av") == c.get("av"):
+                sc += 1
+            fe = fresh_evidence(o, n)
+            ok = bool(g["ach"] and raw > LG_SURE_MIN and not g.get("relax") and fe and g_last < first)
+            WHY[(gk, nk)] = ("업적 0 · 비교 값 부족" if not g["ach"] else "갱신 증거 없음(업적 · 전문화 그대로)" if not fe
+                             else "잔상 겹침(옛 자리에도 보임)" if g_last >= first else "완화 조건으로만 맞음" if g.get("relax")
+                             else "수치 차이 큼" if raw <= LG_SURE_MIN else "후보 여럿 · 점수 차 부족")
+            l.append((sc, nk, ok))
+        if l:
+            l.sort(key=lambda x: -x[0])
+            cands[gk] = l
+    rev = {}
+    for gk, l in cands.items():
+        for sc, nk, _ in l:
+            rev.setdefault(nk, []).append((sc, gk))
+    for v in rev.values():
+        v.sort(key=lambda x: -x[0])
+    pairs = []
+    for gk, l in cands.items():
+        sc, nk, ok = l[0]
+        if not ok or rev[nk][0][1] != gk:
+            continue
+        r = rev[nk]
+        m1 = l[0][0] - l[1][0] if len(l) > 1 else 99
+        m2 = r[0][0] - r[1][0] if len(r) > 1 else 99
+        if len(l) == 1 and len(r) == 1:
+            pairs.append((gk, nk, sc, "정산 · 지문"))
+        elif min(m1, m2) >= gapthr:
+            pairs.append((gk, nk, sc, "정산 · 지문+점수"))
+    pairs.sort(key=lambda x: -x[2])
+    return cands, rev, pairs
+
+
+def settle_decoy(hist, cur, J, today, s0, tr, wname, gapthr):
+    """이름 그대로 이어진 캐릭터(기간 전 값 → 지금)를 가짜로 '사라진' 것처럼 넣어 J 에 확정이 붙는지 셈 → (오확정 수, 표본 수)"""
+    pool = []
+    Js = set(J)
+    for k in sorted(cur):
+        h = hist.get(k)
+        if not h or k in Js or not h.get("p") or h["p"][0][0] >= s0:
+            continue
+        pre = [p for p in h["p"] if p[0] < s0 and len(p) > 2 and p[2]]
+        if pre:
+            pool.append((k, pre[-1]))
+    if len(pool) > SETTLE_DECOY_MAX:
+        step = len(pool) / SETTLE_DECOY_MAX
+        pool = [pool[int(i * step)] for i in range(SETTLE_DECOY_MAX)]
+    if not pool:
+        return 0, 0
+    hh = dict(hist)
+    G = []
+    for i, (k, pt) in enumerate(pool):
+        h = hist[k]
+        fk = f"{k.split('|', 1)[0]}|~decoy{i}x"     # 이름이 숫자로 끝나면 리세마라로 걸러지므로 x
+        hh[fk] = {"p": [list(pt)], "m": h.get("m"), "s": h.get("s"), "g": "", "av": "", "e": []}
+        G.append(fk)
+    cands, rev, pairs = settle_match(G, J, hh, cur, today, tr, wname, gapthr)
+    # 데코이 사이의 경쟁은 빼고, 데코이마다 단독으로 확정 조건을 만족하는지 셈
+    bad = 0
+    for gk, l in cands.items():
+        sc, nk, ok = l[0]
+        if ok and (len(l) == 1 or l[0][0] - l[1][0] >= gapthr):
+            bad += 1
+    return bad, len(G)
+
+
+def settle_restore(hist, moves, watch, undo, log=print):
+    """settle_undo.json 의 병합을 모두 되돌림 (날짜 경계: 병합 뒤에 쌓인 점 · 이벤트는 지금 캐릭터에 남김)"""
+    n = 0
+    for rec in reversed(undo or []):
+        try:
+            nk, gk, d = rec["nk"], rec["gk"], rec["d"]
+            now = hist.get(nk)
+            nb = rec["nb"]
+            if now is not None:
+                nb = dict(nb, p=nb["p"] + [p for p in now["p"] if p[0] > d], e=nb["e"] + [e for e in now["e"] if e[0] > d])
+                for f in ("j", "g", "s", "m", "av"):
+                    if f in now:
+                        nb[f] = now[f]
+            g0 = rec["g"]
+            hist[nk], hist[gk] = nb, g0
+            moves[:] = [m for m in moves if not (m.get("st") == d and m.get("lv") == "확실" and list(m.get("to") or []) == rec["to"])]
+            n += 1
+        except (KeyError, TypeError):
+            continue
+    if n:
+        log(f"정산 되돌림 {n}건 (SETTLE_UNDO_ALL)")
+    return n
+
+
+def run_settle(hist, cur, alive, done_w, tr, today, moves, watch, state, undo, runs, wname, log=print):
+    """정기 수집 안에서 finish 직후 호출. → (state, view, undo)"""
+    state = dict(state or {})
+    WHY.clear()
+    undo = [u for u in (undo or []) if isinstance(u, dict) and u.get("d", 0) > today - SETTLE_UNDO_DAYS]
+    if SETTLE_UNDO_ALL and undo:
+        settle_restore(hist, moves, watch, undo, log)
+        undo = []
+        state["undone"] = today
+    if tr.in_window(today):
+        x = next((x for s, e, x in tr.w if s <= today < e), {})
+        nl = sum(1 for m in moves if m.get("lv") == "유력" and (m["from"][0] != m["to"][0] or (m.get("fs") or [0])[0] != (m.get("ts") or [0])[0]))
+        return state, {"phase": "기간 중", "win": [x.get("s"), x.get("e")], "pending": nl, "d": today}, undo
+    sw = tr.settle_window(today)
+    if not sw:
+        return state, ({"phase": "끝", **state.get("last", {})} if state.get("last") and state["last"].get("d", 0) > today - 30 else None), undo
+    s0, e0, x = sw
+    wkey = f"{x.get('s')}~{x.get('e')}"
+    if state.get("win") != wkey:
+        undone = state.get("undone")
+        state = {"win": wkey, "F": None, "dry": None, "applied": [], "merged": 0}
+        if undone and undone >= s0:
+            state["undone"] = undone
+    # 사라진 캐릭터 G: 기간 시작 전날 이후에 보였다가 지금 없는 캐릭터 / J: 기간 시작 이후 처음 보인 지금 캐릭터
+    G = []
+    for k, h in hist.items():
+        if k in cur or not h.get("p"):
+            continue
+        w, n = k.split("|", 1)
+        try:
+            wi = int(w)
+        except ValueError:
+            continue
+        if wi not in done_w or n in alive.get(wi, ()) or h["p"][-1][0] < s0 - 1:
+            continue
+        if is_reroll(h.get("on") or n, valid_point(h)[1]):
+            continue
+        G.append(k)
+    J = [k for k, c in cur.items() if k in hist and hist[k].get("p") and hist[k]["p"][0][0] >= s0]
+    # 신선도
+    last = runs[-1] if runs else {}
+    chg = last.get("chg")
+    base = [r["chg"] for r in runs[:-1] if isinstance(r.get("chg"), (int, float)) and not r.get("tw")]
+    base_med = sorted(base)[len(base) // 2] if len(base) >= 2 else None
+    need = FRESH_REL * base_med if base_med else FRESH_TEMP
+    blank = (sum(1 for k in J if not cur[k]["ach"]) / len(J)) if len(J) >= 20 else 0.0
+    fresh = isinstance(chg, (int, float)) and chg >= need and blank < FRESH_BLANK
+    reasons = []
+    if not fresh:
+        reasons.append(f"신선도 미통과: 업적 변화율 {chg if chg is not None else '-'} (기준 {round(need, 3)}), 도착자 빈 값 {round(blank * 100, 1)}% (기준 {int(FRESH_BLANK * 100)}%)")
+    if fresh and state.get("F") is None:
+        state["F"] = today
+        log(f"정산: 신선도 통과 — 이 회차를 드라이런으로 (F={ddate(today)})")
+    F = state.get("F")
+    gapthr = LG_SURE_GAP
+    cands, rev, pairs = settle_match(G, J, hist, cur, today, tr, wname, gapthr)
+    bad, nd = settle_decoy(hist, cur, J, today, s0, tr, wname, gapthr)
+    if nd < SETTLE_DECOY_MIN or bad:
+        gapthr = SETTLE_GAP_HI
+        reasons.append(f"데코이 {bad}/{nd}건 — 점수 차 기준을 {SETTLE_GAP_HI} 로 올림 (쉬운 집단 기준)")
+        cands, rev, pairs = settle_match(G, J, hist, cur, today, tr, wname, gapthr)
+        if bad:
+            bad, nd = settle_decoy(hist, cur, J, today, s0, tr, wname, gapthr)
+    due = F is not None and state.get("dry") is not None and F < today <= F + SETTLE_LOCK
+    apply = due and not SETTLE_OFF and not state.get("undone")
+    if state.get("undone"):
+        reasons.append("되돌린 뒤라 이번 이전 기간은 다시 병합하지 않음 (유력까지)")
+    if bad:
+        apply = False
+        reasons.append(f"데코이 오확정 {bad}건 — 적용하지 않음(유력까지)")
+    if len(pairs) > max(10, SETTLE_MAX_FRAC * len(G)):
+        apply = False
+        reasons.append(f"병합 후보 {len(pairs)}건이 사라진 캐릭터 {len(G)}명의 {int(SETTLE_MAX_FRAC * 100)}% 초과 — 적용하지 않음")
+    held, merged = [], []
+    for gk, nk, sc, how in pairs:
+        hg, hn = hist[gk], hist[nk]
+        gv, nfirst = valid_point(hg), hn["p"][0]
+        if hg["p"][-1][0] >= nfirst[0]:
+            held.append((gk, nk, sc, "잔상 겹침"))
+            continue
+        if nfirst[2] and gv[2] and nfirst[2] < gv[2] * (1 - LG_ACH_DOWN):
+            held.append((gk, nk, sc, "업적 감소"))
+            continue
+        if not apply:
+            held.append((gk, nk, sc, "드라이런" if F == today else "적용 대기"))
+            continue
+        # 병합 (되돌릴 기록 먼저)
+        d0 = nfirst[0]
+        gw, gn = int(gk.split("|", 1)[0]), hg.get("on") or gk.split("|", 1)[1]
+        c = cur[nk]
+        undo.append({"d": today, "gk": gk, "nk": nk, "g": json.loads(json.dumps(hg)), "nb": json.loads(json.dumps(hn)), "to": [c["w"], c["n"]]})
+        hist.pop(gk)
+        hg.pop("on", None)
+        ev = [e for e in hg.get("e", [])]
+        sp = round(max(1.0, min(100.0, 100 + sc * 1.5)), 1)
+        if gw != c["w"]:
+            ev.append([d0, "월드 이전", wname.get(gw, gw), wname.get(c["w"], c["w"]), sp])
+        elif hg.get("s") and c["s"] and hg["s"] != c["s"]:
+            ev.append([d0, "서버 변경", f"{hg['s']}서버", f"{c['s']}서버", sp])
+        if gn != c["n"]:
+            ev.append([d0, "닉네임 변경", gn, c["n"], sp])
+        if (hg.get("g") or "") != (c["g"] or ""):
+            ev.append([d0, "길드 변경", hg.get("g") or "", c["g"] or "", None])
+        hn["p"] = [p for p in hg["p"] if p[0] < d0] + hn["p"]
+        hn["e"] = (ev + hn.get("e", []))[-30:]
+        mv = {"d": d0, "from": [gw, gn], "to": [c["w"], c["n"]], "score": sp, "lv": "확실", "how": how, "st": today,
+              "fs": [hg.get("s") or 0, hg.get("g") or ""], "ts": [c["s"], c["g"] or ""]}
+        if hg.get("av") and c.get("av") and hg["av"] != c["av"]:
+            mv["av"] = 1
+        moves[:] = [m for m in moves if not (m.get("lv") == "유력" and list(m.get("from") or []) == [gw, gn] and list(m.get("to") or []) == [c["w"], c["n"]])]
+        moves.append(mv)
+        if gk in watch:
+            watch[nk] = max(watch.pop(gk), watch.get(nk, 0))
+        merged.append((gk, nk, sc, how))
+    try:
+        if apply:
+            state.setdefault("applied", []).append(today)
+            state["merged"] = state.get("merged", 0) + len(merged)
+            if merged:
+                log(f"정산: {len(merged)}건 병합 (보류 {len(held)}건)")
+        if F == today and state.get("dry") is None:
+            state["dry"] = today
+        late = F is None and today >= e0 + 2
+        if late:
+            reasons.append("기간이 끝나고 2일이 지나도 신선도 미통과 — 유력까지만 표시 (통과하면 그때 다시 정산)")
+        # 유력: 병합하지 않은 G 의 1등 후보 (기존 유력과 같은 형식, 한 번만)
+        seen = {(tuple(m["from"]), tuple(m["to"])) for m in moves}
+        merged_g = {g for g, _, _, _ in merged}
+        likely_rows, nl = [], 0
+        for gk, l in cands.items():
+            if gk in merged_g or gk not in hist:
+                continue
+            hg = hist[gk]
+            gw, gn = int(gk.split("|", 1)[0]), hg.get("on") or gk.split("|", 1)[1]
+            sc, nk, ok = l[0]
+            c = cur[nk]
+            allchg = gn != c["n"] and (hg.get("g") or "") != (c["g"] or "") and bool(hg.get("av") and c.get("av") and hg["av"] != c["av"])
+            likely_rows.append({"from": [gw, gn, hg.get("s") or 0, hg.get("g") or ""], "to": [c["w"], c["n"], c["s"], c["g"] or ""],
+                                "score": round(max(1.0, min(100.0, 100 + sc * 1.5)), 1), "n": len(l), "all": allchg,
+                                "why": next((r for g2, n2, _, r in held if g2 == gk), None) or WHY.get((gk, nk)) or "후보 여럿 · 근거 부족"})
+            key = ((gw, gn), (c["w"], c["n"]))
+            if key not in seen:
+                d0 = hist[nk]["p"][0][0]
+                moves.append({"d": d0, "from": [gw, gn], "to": [c["w"], c["n"]], "score": likely_rows[-1]["score"], "lv": "유력",
+                              "n": len(l), "how": "정산", "fs": [hg.get("s") or 0, hg.get("g") or ""], "ts": [c["s"], c["g"] or ""]})
+                seen.add(key)
+                nl += 1
+                watch[nk] = max(watch.get(nk, 0), today + WATCH_DAYS)
+        likely_rows.sort(key=lambda r: (not r["all"], -r["score"]))
+        # 낮음(의심): 이름 · 길드 · 의상이 모두 다르고 정보가 있는 후보 (1등 아닌 것 포함) — 상위 SETTLE_SUS_MAX
+        sus = []
+        for gk, l in cands.items():
+            if gk in merged_g or gk not in hist:
+                continue
+            hg = hist[gk]
+            gn = hg.get("on") or gk.split("|", 1)[1]
+            o = _fp_hist(hg)
+            if not (o["ach"] or len(o["wl"]) >= 2):
+                continue
+            for sc, nk, ok in l[1:3]:
+                c = cur[nk]
+                if gn != c["n"] and (hg.get("g") or "") != (c["g"] or "") and hg.get("av") != c.get("av"):
+                    sus.append({"from": [int(gk.split("|", 1)[0]), gn], "to": [c["w"], c["n"]], "score": round(max(1.0, min(100.0, 100 + sc * 1.5)), 1), "bp": c["bp"]})
+        sus.sort(key=lambda r: -(r["bp"] or 0))
+        missing = sum(1 for gk in G if gk in hist and gk not in cands)
+        phase = ("적용" if apply else "드라이런" if F == today else "유력까지" if late or bad or due
+                 else "신선도 대기" if F is None else "끝" if F is not None and today > F + SETTLE_LOCK else "적용 대기")
+        view = {"phase": phase, "win": [x.get("s"), x.get("e")], "d": today, "F": F, "dry": state.get("dry"), "applied": state.get("applied", []),
+                "merged_total": state.get("merged", 0), "merged": len(merged), "held": len(held), "G": len(G), "J": len(J),
+                "fresh": {"chg": chg, "need": round(need, 3), "blank": round(blank, 3), "ok": fresh},
+                "decoy": [bad, nd], "gap": gapthr, "reasons": reasons, "likely": likely_rows[:20], "nlikely": len(likely_rows),
+                "missing": missing, "sus": sus[:SETTLE_SUS_MAX], "new_likely": nl}
+        state["last"] = {k: view[k] for k in ("win", "d", "F", "merged_total", "missing")}
+        log(f"정산({phase}): 사라짐 {len(G)} · 기간 중 처음 보임 {len(J)} · 확정 후보 {len(pairs)} · 병합 {len(merged)} · 유력 {len(likely_rows)} · 행방 불명 {missing}"
+            + (f" · {'; '.join(reasons)}" if reasons else ""))
+
+    except Exception as ex:      # 병합 뒤 단계에서 오류가 나도 병합 · 되돌릴 기록 · 상태는 잃지 않음
+        if apply:
+            state.setdefault("applied", []).append(today)
+            state["merged"] = state.get("merged", 0) + len(merged)
+        if F == today and state.get("dry") is None:
+            state["dry"] = today
+        log(f"정산 요약 단계 오류(병합 결과는 저장): {type(ex).__name__}: {ex}")
+        view = {"phase": "적용" if apply else "오류", "win": [x.get("s"), x.get("e")], "d": today, "merged": len(merged),
+                "merged_total": state.get("merged", 0), "reasons": reasons + [f"요약 오류: {type(ex).__name__}"]}
+    return state, view, undo
 
 
 # ------------------------------------------------------------------ 월드/서버 이전 기간 (공식 공지)
@@ -761,6 +1150,19 @@ class Transfer:
             if s <= d1 and e >= d0:
                 return x
         return None
+
+    def in_window(self, d):
+        """(v1.8.0) 기준일 d 가 이전 기간 중인지 (시작 <= d < 끝). 끝나는 날의 데이터부터는 정산 대상"""
+        return any(s <= d < e for s, e, x in self.w)
+
+    def settle_window(self, d, days=None):
+        """(v1.8.0) 기준일 d 가 이전 기간 끝(e) 이후 정산 기간(e <= d <= e + days)이면 (시작, 끝, 기간) — 가장 최근 것"""
+        days = SETTLE_DAYS if days is None else days
+        best = None
+        for s, e, x in self.w:
+            if e <= d <= e + days and (best is None or e > best[1]):
+                best = (s, e, x)
+        return best
 
     def window_of(self, kind, d, wa, wb=None):
         for s, e, x in self.w:
@@ -963,7 +1365,7 @@ class Builder:
             return False
 
         def old_fp(h):
-            lp = list(h["p"][-1]) + [None] * 7      # 예전 형태(필드가 적은) 기록도 견딤
+            lp = list(valid_point(h)) + [None] * 7      # 예전 형태(필드가 적은) 기록도 견딤 · v1.8.0 마지막 유효점
             m = h.get("m") or [lp[6], lp[3]]
             return {"j": h.get("j"), "bp": lp[1], "ach": lp[2], "sp": lp[5], "ml": lp[3], "lv": m_levels(m),
                     "wl": weapon_levels(m), "mc": m[0] if m else None}
@@ -976,6 +1378,14 @@ class Builder:
         act = tr.active(today - LINK_DAYS, today)
         log(f"이전 기간({act['s'][5:]}~{act['e'][5:]}) 반영 — 월드 · 서버 이전과 세탁 의심까지 확인" if act
             else "평시(최근 이전 기간 없음) — 닉네임 변경만 확인 (월드 · 서버가 다른 캐릭터와는 잇지 않음)")
+
+        # (v1.8.0) 이전 기간 중(기준일 < 끝)에는 월드 · 서버가 다른 연결을 확정하지 않고(유력 + 감시) 정산 때 판별.
+        # 이전 기간 중 · 정산 기간에는 게이트를 조금 완화해 후보를 놓치지 않음(완화로만 통과한 것은 유력까지)
+        inw = tr.in_window(today)
+        stw = bool(tr.settle_window(today))
+        relax = inw or stw
+        if inw:
+            log("이전 기간 중 — 월드 · 서버 이전 연결은 '유력'으로만 두고 기간이 끝난 뒤 정산에서 판별합니다")
 
         def move_ok(gk, h, c):
             """사라진 캐릭터 gk → 후보 c 연결이 월드 · 서버를 바꾸는 경우, 그 사이에 열린 이전 기간이 있고 대상 월드 · 서버일 때만 True"""
@@ -1010,9 +1420,11 @@ class Builder:
             if h is None or not h.get("p") or h["p"][-1][0] >= today:
                 continue
             try:
-                o, nf, gap = old_fp(h), new_fp(c), today - h["p"][-1][0]
+                o, nf, gap = old_fp(h), new_fp(c), today - valid_point(h)[0]
                 if k in sv_odd.get(c["w"], ()) and c["w"] not in sv_mass:
                     split = not link_gate(o, nf, gap)          # 서버가 바뀌었는데 수치도 이어지지 않음
+                elif inw:
+                    split = False       # (v1.8.0) 이전 기간 중에는 값이 늦게 갱신되기도 해서 기록을 나누지 않음 (기간 뒤 다시 판단)
                 else:
                     split = clearly_other(o, nf, gap)
             except (IndexError, KeyError, TypeError, ValueError):
@@ -1054,14 +1466,15 @@ class Builder:
         cands = {}      # gk → [(점수, nk, 업적점수로 비교했는지)]
         for gk in gone:
             h = hist[gk]
-            lp = h["p"][-1]
+            lp = valid_point(h)
             o = old_fp(h)
             gap = max(1, today - lp[0])
             gn = h.get("on") or gk.split("|", 1)[1]
             oa = o["ach"] or 0
             rr = is_reroll(gn, o["bp"])
+            hi_r = max(LG_RELAX_ACH, LG_ACH_DAY * gap) if relax else LG_ACH_DAY * gap
             if oa:
-                lo, hi = bisect.bisect_left(cach, oa * (1 - LG_ACH_DOWN) - 1e-9), bisect.bisect_right(cach, oa * (1 + LG_ACH_DAY * gap) + 1e-9)
+                lo, hi = bisect.bisect_left(cach, oa * (1 - LG_ACH_DOWN) - 1e-9), bisect.bisect_right(cach, oa * (1 + hi_r) + 1e-9)
             else:
                 lo, hi = 0, bisect.bisect_right(cach, 0)
             l = []
@@ -1069,7 +1482,7 @@ class Builder:
                 c = cand[nk]
                 if c["w"] == int(gk.split("|", 1)[0]) and c["s"] == h.get("s") and (rr or is_reroll(c["n"], c["bp"])):
                     continue    # 같은 서버 안 닉네임 변경인데 리세마라용 캐릭터(20만 이하 + 이름 끝 숫자) → 삭제로 봄. 월드 · 서버 이전은 그대로 찾음
-                g = link_gate(o, nf(nk), gap)
+                g = link_gate(o, nf(nk), gap, relax)
                 if not g or not move_ok(gk, h, c):
                     continue
                 # (v1.7.3) 비교할 값이 거의 없는 캐릭터(업적 · 전문화 · 마스터리 모두 비어 있음)이거나, 업적 0 끼리인데
@@ -1084,7 +1497,14 @@ class Builder:
                     sc += 3
                 if h.get("av") and h.get("av") == c.get("av"):
                     sc += 1
-                l.append((sc, nk, g["ach"] and raw > LG_SURE_MIN))   # 수치만의 점수(보너스 제외)가 낮으면 확실 불가
+                sure_ok = g["ach"] and raw > LG_SURE_MIN and not g.get("relax")
+                if sure_ok and (inw or stw):
+                    # (v1.8.0) 이전 기간 중 · 정산 기간: 월드 · 서버가 다른 연결은 매일 경로에서 확정하지 않음(정산에서 안전 검사 뒤),
+                    # 같은 서버 닉변도 갱신 증거가 있어야 확정 (기간 끝난 직후 낡은 값이 가장 많음)
+                    gw0 = int(gk.split("|", 1)[0])
+                    if c["w"] != gw0 or (h.get("s") and c["s"] and h["s"] != c["s"]) or not fresh_evidence(o, nf(nk)):
+                        sure_ok = False
+                l.append((sc, nk, sure_ok))   # 수치만의 점수(보너스 제외)가 낮으면 확실 불가
             if l:
                 l.sort(key=lambda x: -x[0])
                 cands[gk] = l
@@ -1239,6 +1659,7 @@ class Builder:
                 log(f"연관 닉네임 추정 {na}건 (참고용)")
 
         n_sv_skip = n_sv_other = 0
+        chg_n = chg_y = 0
         def same_char(h, c):
             try:
                 return bool(link_gate(old_fp(h), new_fp(c), max(1, today - h["p"][-1][0])))
@@ -1258,6 +1679,9 @@ class Builder:
                 h = hist[k] = {"j": c["j"], "g": c["g"], "s": c["s"], "p": [], "e": []}
             if h["p"] and h["p"][-1][0] == today:
                 h["p"].pop()
+            if h["p"] and c["ach"] and len(h["p"][-1]) > 2 and h["p"][-1][2]:
+                chg_n += 1          # (v1.8.0) 신선도: 이어서 보인 캐릭터 중 업적이 바뀐 비율
+                chg_y += h["p"][-1][2] != c["ach"]
             if h["p"]:
                 if (h.get("g") or "") != (c["g"] or ""):
                     h["e"].append([today, "길드 변경", h.get("g") or "", c["g"] or "", None])
@@ -1266,7 +1690,8 @@ class Builder:
                 if h.get("j") != c["j"] and isinstance(h.get("j"), int):
                     h["e"].append([today, "직업 변경", jobs[h["j"]] if 0 <= h["j"] < len(jobs) else "", jobs[c["j"]], None])
             h["j"], h["g"], h["s"] = c["j"], c["g"], c["s"]
-            h["m"] = c["m"]
+            if weapon_levels(c["m"]) or not weapon_levels(h.get("m")):
+                h["m"] = c["m"]     # (v1.8.0) 제로 가드: 마스터리가 비어 온 날은 예전 값을 덮어쓰지 않음
             h["av"] = c.get("av") or ""
             h["p"].append([today, c["bp"], c["ach"], c["ml"], c["mr"], c["sp"], c["mc"]])
 
@@ -1279,6 +1704,18 @@ class Builder:
             h["e"] = [e for e in h["e"] if e[0] > today - 365][-30:]
             if not h["p"]:
                 del hist[k]
+        # (v1.8.0) 이전 기간 정산 — 정기 수집 안에서만 (상태 · 화면 · 되돌릴 기록 파일은 이전 배포에서 이어받음)
+        chg = round(chg_y / chg_n, 3) if chg_n >= 50 else None
+        runs_now = list(self.old.get("runs") or []) + [{"date": self.dd.isoformat(), "chg": chg, "tw": bool(inw or tr.settle_window(today))}]
+        try:
+            st, view, undo = run_settle(hist, cur, {w: a for w, a in self.alive.items() if w in done_w}, done_w, tr, today, moves, self.watch,
+                                        prev.read("data/settle_state.json"), prev.read("data/settle_undo.json"), runs_now, wname, log)
+        except Exception as ex:       # 정산이 실패해도 평시 수집 · 배포는 그대로
+            log(f"정산 오류(건너뜀): {type(ex).__name__}: {ex}")
+            st, view, undo = prev.read("data/settle_state.json") or {}, None, prev.read("data/settle_undo.json") or []
+        _dump(os.path.join(self.data, "settle_state.json"), st or {})
+        _dump(os.path.join(self.data, "settle_undo.json"), undo or [])
+        _dump(os.path.join(self.data, "settle.json"), view or {})
         legal = make_legal(tr, wname, today)
         moves = [m for m in moves if m["d"] > today - MOVE_DAYS and (m.get("lv") not in ("확실", "유력") or legal_move(legal, m))
                  and not reroll_move(m, hist, cur)]      # 예전에 쌓인 리세마라 닉네임 변경도 정리 (v1.7.2)
@@ -1301,7 +1738,7 @@ class Builder:
         runs = list(self.old.get("runs") or [])
         runs.append({"at": now_kst().isoformat(timespec="seconds"), "date": self.dd.isoformat(), "mode": mode,
                      "ok": sum(w["count"] for w in self.wmeta.values()), "fail": fail, "total": total,
-                     "secs": round(secs), "moves": len(used_n),
+                     "secs": round(secs), "moves": len(used_n), "chg": chg, "tw": bool(inw or tr.settle_window(today)),
                      "worlds": f"{len(self.wmeta)}/{len(self.order)}"})
         meta = self.meta(len(self.wmeta) < len(self.order), runs)
         _dump(os.path.join(self.data, "meta.json"), meta)
@@ -1596,6 +2033,43 @@ def make_legal(tr, wname, today):
     return legal
 
 
+def build_renames(moves, hist, cur, legal=None):
+    """(v1.8.0) 닉네임 이력 — 변경 전 닉네임으로 지금 캐릭터를 찾기 위한 목록.
+    한 줄: [날짜, 판정(0 확실 · 1 유력), 전 월드, 전 서버, 전 닉네임, 전 길드, 후 월드, 후 서버, 후 닉네임, 후 길드,
+            지금 닉네임('' = 후 닉네임 그대로 · '?' = 지금 안 보임), 지금 월드]
+    확실 줄은 그 뒤에 또 바뀐 이름을 따라가 지금 닉네임을 채움"""
+    nxt = {}
+    for m in sorted((m for m in moves if m.get("lv") == "확실"), key=lambda x: x.get("d") or 0):
+        nxt[(m["from"][0], m["from"][1])] = (m["to"][0], m["to"][1], m.get("d") or 0)
+    out = []
+    for m in moves:
+        lv = m.get("lv")
+        if lv not in ("확실", "유력") or not isinstance(m.get("d"), int):
+            continue
+        if lv == "유력" and legal is not None and not legal_move(legal, m):
+            continue
+        fw, fn = m["from"][0], m["from"][1]
+        tw, tn = m["to"][0], m["to"][1]
+        fs, fg = (m.get("fs") or [0, ""])[:2]
+        ts, tg = (m.get("ts") or [0, ""])[:2]
+        if fn == tn and fw == tw:
+            continue
+        now, nw = "", tw
+        if lv == "확실":
+            w, n, seen, d = tw, tn, set(), m["d"]
+            while (w, n) in nxt and (w, n) not in seen and nxt[(w, n)][2] >= d:
+                seen.add((w, n))
+                w, n, d = nxt[(w, n)]
+            k = f"{w}|{n}"
+            if (w, n) != (tw, tn):
+                now, nw = (n, w) if k in cur or k in hist else ("?", tw)
+            elif k not in cur and k not in hist:
+                now = "?"
+        out.append([m["d"], 0 if lv == "확실" else 1, fw, fs or 0, fn, fg or "", tw, ts or 0, tn, tg or "", now, nw])
+    out.sort(key=lambda x: (-x[0], x[1]))
+    return out[:20000]
+
+
 def build_changes(hist, cur, mcodes, today, wname, moves=(), alive=None, jobs=(), hidden=frozenset(), tr=None):
     """변경 이력: 최근 CHANGE_DAYS일 닉네임·길드·월드·서버 변경 목록 + 월드/서버 이전 캐릭터별 전체 변경 내역.
     list 한 줄 = [날짜, 종류번호, 월드, 서버, 현재 닉네임, 이전, 이후, 현재 길드, 전투력, 대표 마스터리 레벨, 대표 무기, 현재 수집 대상인지,
@@ -1682,7 +2156,7 @@ def build_changes(hist, cur, mcodes, today, wname, moves=(), alive=None, jobs=()
     assoc.sort(key=lambda x: -x["d"])
     gone, gone_below = build_gone(hist, cur, mcodes, today, alive or {}, jobs or [], wname, tr)
     return {"date": today, "days": CHANGE_DAYS, "kinds": CHANGE_KINDS, "list": lst[:CHANGE_MAX], "moved": moved[:3000],
-            "names": names, "assoc": assoc[:2000],
+            "names": names, "assoc": assoc[:2000], "rn": build_renames(moves, hist, cur, legal),
             "launder": build_launder(hist, cur, mcodes, today, wname, moves, hidden, legal),
             "gone": gone[:GONE_MAX], "gone_total": len(gone), "gone_below": gone_below,
             "windows": (tr.windows if tr else [])[:12], "illegal": n_ill,
@@ -1804,7 +2278,8 @@ def copy_prev(out, prev, log=print):
     os.makedirs(os.path.join(data, "chars"), exist_ok=True)
     os.makedirs(os.path.join(data, "hist"), exist_ok=True)
     os.makedirs(os.path.join(data, "skip"), exist_ok=True)
-    files_extra = ["data/gevents.json", "data/changes.json", "data/watch.json", "data/transfer.json", "data/drops.json"] + [f"data/skip/{w['code']}.json" for w in meta.get("worlds", []) if w.get("rule")]
+    files_extra = ["data/gevents.json", "data/changes.json", "data/watch.json", "data/transfer.json", "data/drops.json",
+                   "data/settle_state.json", "data/settle.json", "data/settle_undo.json"] + [f"data/skip/{w['code']}.json" for w in meta.get("worlds", []) if w.get("rule")]
     files = ["data/meta.json", "data/moves.json"] + files_extra + [f"data/chars/{w['code']}.json" for w in meta.get("worlds", [])] \
         + [f"data/hist/{i:02d}.json" for i in range(meta.get("shards", SHARDS))]
     out_real = os.path.realpath(out)
