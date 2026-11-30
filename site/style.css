@@ -1095,3 +1095,65 @@ body{min-height:calc(100vh / var(--z, 1));min-height:calc(100dvh / var(--z, 1));
 .stlr{padding:3px 0;font-size:13px}
 .stlr .old{color:var(--dim);text-decoration:line-through}
 .stlr small{color:var(--dim)}
+
+/* v1.8.2 닉네임 이력 · 변경 이력 정리 */
+.glist{display:flex;flex-direction:column}
+.gcard{display:grid;grid-template-columns:52px minmax(120px,1fr) 22px minmax(160px,1.6fr);align-items:start;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line2)}
+.gcard:hover{background:rgba(var(--c),.05)}
+.gcard.lk{opacity:.92}
+.gcard .gd{font-family:var(--digit);font-size:15px;color:var(--dim);padding-top:2px}
+.gcard .gfrom b{color:var(--dim);text-decoration:line-through;text-decoration-color:rgba(var(--c),.45)}
+.gcard .gfrom b.hit,.gcard b.hit{color:var(--hi);background:rgba(var(--c),.18);text-decoration:none}
+.gcard .arrow{color:var(--dim);padding-top:2px;text-align:center}
+.gcard .sub{font-size:11.5px;color:var(--dim);margin-top:2px}
+.gcand{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.gcand li{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;padding:4px 8px;border-left:2px solid var(--line2)}
+.gcand li small{color:var(--dim);font-size:11.5px}
+.gcard .hn,.hl .hn{margin-left:auto;font-size:11px;color:var(--dim);white-space:nowrap}
+.nmlink{cursor:pointer;color:var(--ink);text-decoration:underline;text-decoration-color:rgba(var(--c),.4);text-underline-offset:3px}
+.nmlink:hover{color:var(--hi);text-decoration-color:var(--hi)}
+.btn.sm{padding:3px 9px;font-size:11.5px;margin-top:6px}
+.sg .gcard{grid-template-columns:44px minmax(100px,1fr) 18px minmax(140px,1.5fr);padding:9px 10px;gap:8px}
+.hsec small{font-weight:normal}
+.hwrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0;border-bottom:1px solid var(--line2)}
+.hblk{padding:12px 16px;border-right:1px solid var(--line2);min-width:0}
+.hblk:last-child{border-right:0}
+.hblk.hwarn{grid-column:1/-1;border-right:0;border-bottom:1px solid var(--line2);background:rgba(var(--c),.06)}
+.hbh{font-size:13px;color:var(--hi);letter-spacing:.04em;margin-bottom:8px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.hbh b{font-family:var(--digit);font-size:17px}
+.hbh small{margin-left:auto;color:var(--dim);font-size:11.5px}
+.hbh small b{font-family:inherit;font-size:inherit;color:var(--ink)}
+.hsub{font-size:12px;color:var(--dim);margin:12px 0 6px;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.nchain{list-style:none;margin:0;padding:0 0 0 14px;border-left:2px solid var(--line);display:flex;flex-direction:column;gap:7px}
+.nchain li{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
+.nchain li::before{content:'';position:absolute;left:-20px;top:6px;width:9px;height:9px;border-radius:50%;background:var(--line);box-shadow:0 0 6px rgba(var(--c),.5)}
+.nchain li.nfirst::before{background:transparent;border:1px solid var(--line)}
+.nchain li:last-child b{color:var(--hi)}
+.nchain .sub{font-size:11px;color:var(--dim)}
+.hl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.hl li{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;font-size:13px}
+.hl li small{color:var(--dim);font-size:11.5px}
+.hl1{font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;margin-bottom:4px}
+.hd{font-family:var(--digit);font-size:14px;color:var(--dim);min-width:40px}
+.hwrap2{padding:0 16px 12px}
+.hjob{margin-top:10px}
+.hjob summary{cursor:pointer;font-size:13px;color:var(--dim);padding:6px 0}
+.hjob summary small{font-size:11.5px}
+@media (max-width:640px){
+  .gcard,.sg .gcard{grid-template-columns:40px 1fr;gap:4px 8px}
+  .gcard .arrow{display:none}
+  .gcard .gto{grid-column:2}
+  .hblk{border-right:0;border-bottom:1px solid var(--line2)}
+}
+.hl .old,.nchain .old{color:var(--dim);text-decoration:line-through}
+.hl .arrow,.nchain .arrow{color:var(--amb)}
+.dlghist{margin-top:14px;border:1px solid var(--line2)}
+.dlghist .sec{border-top:0}
+.dlghist .hwrap{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.gcard .gd{white-space:nowrap}
+.sg .gcard{grid-template-columns:50px minmax(100px,1fr) 18px minmax(150px,1.5fr)}
+.nchain .hn,.hl .hn{margin-left:6px}
+.hl li{align-items:center}
+.glist:not(.sg) .gcard{grid-template-columns:52px minmax(150px,320px) 22px minmax(0,1fr)}
+.gcand li .hn{margin-left:8px}
+.gcand{max-width:640px}
