@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.18';
+const VERSION = '1.9.19';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2610,6 +2610,52 @@ async function btQRun(){
   toast(`${n}건 기록했습니다` + (dup ? ` · 이미 있는 ${dup}건 건너뜀` : '') + (keep.length ? ` · 못 알아본 ${keep.length}줄은 남겨 두었습니다` : '') + (errs.length ? ' · ' + errs[0] : ''));
 }
 
+/* ---------- 젠 시각 빠른 입력 (v1.9.19): 한 줄에 '젠 시각 + 보스' — 일반(리젠) 보스만, 처치 = 젠 − 리젠 으로 기록 */
+const BT_QG_TIME = /^(\d{4}|\d{1,2}:\d{2})(젠)?$/, BT_QG_DAY = /^(오늘|어제|그제|내일)$/, BT_QG_DATE = /^(?:(\d{4})[-./])?(\d{1,2})[-./](\d{1,2})\.?$/;
+function btQGLine(line, vis, now){
+  const raw = String(line || '').trim(); if(!raw) return null;
+  const tok = raw.split(/\s+/).filter(x => !/^(젠|ㅈ|젠시각|젠시간)$/.test(x));
+  let tm = null, dw = null, dt = null; const rest = [];
+  for(const x of tok){
+    if(tm === null && BT_QG_TIME.test(x)) tm = BT_QG_TIME.exec(x)[1];
+    else if(dw === null && dt === null && BT_QG_DAY.test(x)) dw = x;
+    else if(dt === null && dw === null && BT_QG_DATE.test(x)) dt = x;
+    else rest.push(x);
+  }
+  if(tm === null) return {ok: false, raw, err: '젠 시각(예: 2130, 21:30)이 없습니다'};
+  const q = rest.join(''); if(!q) return {ok: false, raw, err: '보스 이름이 없습니다'};
+  const m = BX.matchBoss(q, vis);
+  if(!m.best.length) return {ok: false, raw, err: '알 수 없는 보스'};
+  if(m.best.length > 1) return {ok: false, raw, err: '여러 보스에 해당', cand: m.best.slice(0, 6)};
+  const boss = m.best[0], resp = boss.type === 'time' ? btResp(boss) : 0;
+  if(!resp) return {ok: false, raw, err: `${boss.name}: 요일 · 공허 보스는 젠 시각이 일정으로 정해져 있어 젠 등록을 못 합니다`};
+  const g = btParseGenText(`${dw ? dw + ' ' : dt ? dt + ' ' : ''}${tm}`, now, resp);
+  if(g === null) return {ok: false, raw, err: '시각이 올바르지 않습니다'};
+  const t = g - resp * 60e3;
+  if(t > now + 5 * 60e3) return {ok: false, raw, err: `처치 시각(${BX.fmtAt(t)})이 아직 오지 않았습니다 — 날짜를 확인하세요`};
+  return {ok: true, raw, boss, g, t};
+}
+function btQGParse(text, now){ const vis = btVisible(); return String(text || '').split(/\r?\n/).map(l => btQGLine(l, vis, now)).filter(Boolean); }
+function btQGPreview(){
+  const el = $('#btQgp'); if(!el) return;
+  const res = btQGParse(BTS.qg, Date.now());
+  el.innerHTML = res.map((r, i) => r.ok
+    ? `<div class="ok"><b>${esc(r.boss.name)}</b> 젠 <span class="sub">${BX.fmtAt(r.g)}</span> → 처치 <span class="sub">${BX.fmtAt(r.t)}</span></div>`
+    : `<div class="bad">${esc(r.raw)} <span class="sub">${esc(r.err)}</span>${(r.cand || []).map(c => `<button type="button" class="mini-btn" data-act="bt-qgpick" data-i="${i}" data-v="${c.id}">${esc(c.name)}</button>`).join('')}</div>`).join('');
+}
+async function btQGRun(){
+  const now = Date.now(), res = btQGParse(BTS.qg, now); if(!res.length){ toast('입력한 줄이 없습니다'); return; }
+  let n = 0, dup = 0; const keep = [], errs = [], cs = btCuts();
+  for(const r of res){
+    if(!r.ok){ keep.push(r.raw); continue; }
+    if(cs.some(c => c.b === r.boss.id && Math.abs(c.t - r.t) < 3 * 60e3)){ dup++; continue; }   // 같은 보스 3분 안 기록은 이미 있음
+    try{ btCutAdd(r.boss.id, r.t, 'cut', []); n++; cs.push({b: r.boss.id, t: r.t}); }catch(e){ keep.push(r.raw); errs.push(e.message); }
+  }
+  BTS.qg = keep.join('\n');
+  await render();
+  toast(`젠 시각 ${n}건 등록했습니다` + (dup ? ` · 이미 있는 ${dup}건 건너뜀` : '') + (keep.length ? ` · 못 알아본 ${keep.length}줄은 남겨 두었습니다` : '') + (errs.length ? ' · ' + errs[0] : ''));
+}
+
 /* ---------- 컷 창 (참여자 체크 · 시각 수정 · 판매 입력) */
 function btLastPart(bossId, exceptKey, before){
   const cs = btCuts().filter(c => c.kind === 'cut' && c.k !== exceptKey && c.t < before).sort((a, b) => b.t - a.t);
@@ -2898,8 +2944,10 @@ function btTimer(now){
   BTSIG = all.map(r => r.b.id + btBucket(r.st, now) + r.st.state).join();
   const cnt = k => base.filter(r => btInSt(r, k, now)).length;
   const next = all.filter(r => (r.st.state === 'wait' || r.st.state === 'soon') && isFinite(r.st.at)).sort((a, b) => a.st.at - b.st.at)[0];
-  const quick = `<div class="btq"><div class="btq-r"><textarea id="btQ" data-in="bt-qc" rows="1" spellcheck="false" aria-label="빠른 컷" placeholder="빠른 입력 — ㅂㅇ ㅋ(컷) · 0049 ㄹㄹㅂ ㅋ(그 시각) · ㅂㅇ ?(미확인, ㅁ도 됨) · 디스코드 대화를 통째로 붙여넣어도 됨   Enter 실행">${esc(BTS.qc)}</textarea>
-      <button class="btn pri" data-act="bt-qrun">기록</button></div><div class="btqp" id="btQp"></div></div>`;
+  const quick = `<div class="btq"><div class="btq-r"><span class="btqk cut">컷 입력</span><textarea id="btQ" data-in="bt-qc" rows="1" spellcheck="false" aria-label="빠른 컷" placeholder="빠른 입력 — ㅂㅇ ㅋ(컷) · 0049 ㄹㄹㅂ ㅋ(그 시각) · ㅂㅇ ?(미확인, ㅁ도 됨) · 디스코드 대화를 통째로 붙여넣어도 됨   Enter 실행">${esc(BTS.qc)}</textarea>
+      <button class="btn pri" data-act="bt-qrun">기록</button></div><div class="btqp" id="btQp"></div>
+    <div class="btq-r btq-g"><span class="btqk gen">젠 입력</span><textarea id="btQg" data-in="bt-qg" rows="1" spellcheck="false" aria-label="젠 시각 빠른 입력" placeholder="젠 시각 입력 — 2130 ㅂㅇ · ㅂㅇ 21:30 · 내일 0130 ㄹㄹㅂ · 12/02 0700 베나 (일반 보스만, 리젠만큼 거꾸로 계산해 처치로 기록)   Enter 실행">${esc(BTS.qg || '')}</textarea>
+      <button class="btn gen" data-act="bt-qgrun">젠 등록</button></div><div class="btqp" id="btQgp"></div></div>`;
   const tiles = `<div class="btsum">${next ? `<div class="btnx"><span class="lb">다음 젠</span><b>${esc(next.b.name)}</b><span class="r" data-bt-at="${next.b.id}">${btRemain(next.st, now)}</span><span class="sub">${BX.hmStr(next.st.at)}${next.b.map ? ' · ' + esc(next.b.map) : ''}</span></div>` : ''}
     <div class="btst">${BT_STF.map(([k, l]) => { const n = cnt(k); return `<button class="btt k-${k}${BTF.st === k ? ' on' : ''}${n ? '' : ' z'}" data-act="bt-st" data-v="${k}"><b>${nf(n)}</b><span>${l}</span></button>`; }).join('')}</div></div>`;
   const mob = window.matchMedia('(max-width:640px)').matches, fopen = BTS.fopen === null ? !mob : BTS.fopen;
@@ -3419,7 +3467,7 @@ async function pageBoss(){
   if(BTS.open && BTS.tab === 'timer') await loadDrops();
   const now = Date.now();
   const body = BTS.tab === 'part' ? btPartTab() : BTS.tab === 'shot' ? btShotTab() : BTS.tab === 'dia' ? btDiaTab() : BTS.tab === 'set' ? btSetTab() : btTimer(now);
-  setTimeout(() => { if(BTS.tab === 'timer'){ btQPreview(); if(BTS.open) btFillLoot(); } btShotHydrate(); }, 0);
+  setTimeout(() => { if(BTS.tab === 'timer'){ btQPreview(); btQGPreview(); if(BTS.open) btFillLoot(); } btShotHydrate(); }, 0);
   return `<section class="ov fr btpg">${NODES}
     <div class="bar"><span class="sid g">보스 타이머</span><span style="margin-left:auto;font-size:12px;color:var(--dim)">${esc(btSyncLabel())} · 보스 ${nf(BTD.boss.length)}종${BTD.date ? ' · 데이터 ' + esc(BTD.date) : ''}</span></div>
     <div class="ctrls drtab">${seg('bt-tab', BTS.tab, BTAB)}</div>${body}</section>`;
@@ -3535,7 +3583,11 @@ async function btAct(act, b){
     case 'bt-loot': BTS.open = BTS.open === v ? '' : v; BTS.li = -1; saveBTS(); await redo(); break;
     case 'bt-item': BTS.li = id; DR.dmore = 40; await redo(); break;
     case 'bt-qrun': await btQRun(); break;
+    case 'bt-qgrun': await btQGRun(); break;
     case 'bt-qpick': { const lines = BTS.qc.split(/\r?\n/).filter(l => l.trim()), bo = BTD.by.get(id), i = Number(b.dataset.i); if(bo && lines[i] !== undefined){ lines[i] = btQRewrite(lines[i], bo); BTS.qc = lines.join('\n'); $('#btQ').value = BTS.qc; btQPreview(); } break; }
+    case 'bt-qgpick': { const lines = String(BTS.qg || '').split(/\r?\n/).filter(l => l.trim()), bo = BTD.by.get(id), i = Number(b.dataset.i);
+      if(bo && lines[i] !== undefined){ const r = btQGLine(lines[i], btVisible(), Date.now()); const keepT = lines[i].trim().split(/\s+/).filter(x => BT_QG_TIME.test(x) || BT_QG_DAY.test(x) || BT_QG_DATE.test(x));
+        lines[i] = [...keepT, bo.name.replace(/\s+/g, '')].join(' '); BTS.qg = lines.join('\n'); $('#btQg').value = BTS.qg; btQGPreview(); } break; }
     case 'bt-disc': toast(await copyText(btDiscord()) ? '앞으로 3시간 젠 목록을 복사했습니다' : '복사하지 못했습니다'); break;
     // 컷 창
     case 'bt-pall': case 'bt-pnone': document.querySelectorAll('#bBody .bck input').forEach(i => { i.checked = act === 'bt-pall'; }); btPcCount(); break;
@@ -4317,6 +4369,7 @@ document.addEventListener('input', e => {
   if(e.target.dataset?.in === 'bt-pq'){ BTS.pq = e.target.value; clearTimeout(QT); QT = setTimeout(render, 250); }
   if(e.target.dataset?.in === 'bt-sq'){ BTS.sq = e.target.value; clearTimeout(QT); QT = setTimeout(render, 250); }
   if(e.target.dataset?.in === 'bt-qc'){ BTS.qc = e.target.value; btQPreview(); }
+  if(e.target.dataset?.in === 'bt-qg'){ BTS.qg = e.target.value; btQGPreview(); }
   if(e.target.dataset?.in === 'rk-q'){ RK.q = e.target.value; RK.page = 0; clearTimeout(QT); QT = setTimeout(render, 250); }
   const mk = e.target.dataset?.memo;
   if(mk){ const st = e.target.closest('.memo-in')?.querySelector('.memo-st'); if(st){ const dirty = e.target.value !== memoGet(mk); st.textContent = dirty ? '등록 안 됨' : (e.target.value ? '등록됨' : ''); st.classList.toggle('dirty', dirty); } }
@@ -4328,6 +4381,7 @@ document.addEventListener('keydown', e => {
   if(e.key === 'Enter' && e.target.closest?.('.efields,.tsplit')){ e.preventDefault(); expSave(); }
   if(e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.id === 'gcmText'){ e.preventDefault(); document.querySelector('[data-act="gc-add"]')?.click(); }
   if(e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && e.target.id === 'btQ'){ e.preventDefault(); btQRun(); }
+  if(e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && e.target.id === 'btQg'){ e.preventDefault(); btQGRun(); }
   if(e.key === 'Enter' && e.target.id === 'gq'){ e.preventDefault(); document.querySelector('[data-act="g-find"]')?.click(); }
 });
 window.addEventListener('hashchange', () => { window.scrollTo({top: 0}); render(); });
