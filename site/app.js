@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.17';
+const VERSION = '1.9.18';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2628,9 +2628,9 @@ function btOpenCut(bossId, key, presetT){
       <div class="ctxt"><input id="btTx" data-in="bt-tx" autocomplete="off" placeholder="시간 직접 입력 — 예: 0049 · 00:49 · 어제 2350 · 12/01 2130" aria-label="시간 직접 입력"><span id="btTxM" class="sub">글자로 쓰거나, 아래 날짜 · 시각 칸을 눌러 고르세요</span></div>
       <div class="ctime"><input type="date" id="btTd" data-ch="bt-ct" value="${BX.ymd(t)}" aria-label="날짜"><input type="time" id="btTt" data-ch="bt-ct" value="${BX.hmStr(t)}" step="60" aria-label="시각">
         <div class="cadj"><button type="button" class="btchip" data-act="bt-tadj" data-v="now">지금</button>${[-1, -5, -10, -30].map(m => `<button type="button" class="btchip" data-act="bt-tadj" data-v="${m}">${m}분</button>`).join('')}<button type="button" class="btchip" data-act="bt-tadj" data-v="1">+1분</button></div></div>
-      ${resp && kind === 'cut' ? `<div class="cgen"><div class="csh"><b>또는 젠 시각으로 입력</b><span class="sub">디스코드 등에 적어 둔 젠 시각을 넣으면 리젠 ${esc(BX.fmtMin(resp))}을 거꾸로 계산해 처치 시각을 맞춥니다</span></div>
-        <div class="ctxt"><input id="btGx" data-in="bt-gx" autocomplete="off" placeholder="젠 시각 직접 입력 — 예: 2130 · 21:30 · 내일 0130 · 12/02 0130" aria-label="젠 시각 직접 입력"><span id="btGxM" class="sub">날짜를 안 쓰면 오늘(처치 시각이 미래가 되면 하루 전)</span></div>
-        <div class="ctime"><input type="date" id="btNd" data-ch="bt-gt" value="${BX.ymd(t + resp * 60e3)}" aria-label="젠 날짜"><input type="time" id="btNt" data-ch="bt-gt" value="${BX.hmStr(t + resp * 60e3)}" step="60" aria-label="젠 시각">
+      ${resp && kind === 'cut' ? `<div class="cgen"><div class="csh"><b>보스 젠 시각 등록</b><span class="sub">젠 시각을 넣으면 리젠 ${esc(BX.fmtMin(resp))}을 거꾸로 계산해 처치 시각을 맞춥니다</span></div>
+        <div class="ctxt"><input id="btGx" data-in="bt-gx" autocomplete="off" placeholder="젠 시각 직접 입력 — 예: 2130 · 21:30 · 내일 0130 · 12/02 0130" aria-label="젠 시각 직접 입력"><span id="btGxM" class="sub">날짜를 안 쓰면 오늘</span></div>
+        <div class="ctime"><input type="date" id="btNd" data-ch="bt-gt" value="${BX.ymd(Date.now())}" aria-label="젠 날짜"><input type="time" id="btNt" data-ch="bt-gt" value="" step="60" aria-label="젠 시각">
           <span class="lbl">→ 처치 시각</span><b id="btNx"></b></div></div>` : ''}</div>
     ${kind === 'miss' || kind === 'unk' ? (ex ? `<div class="cstep"><button type="button" class="btchip" data-act="bt-tocut">이 기록을 '처치(컷)'로 바꾸기</button></div>` : '') : `<div class="cstep"><div class="csh"><i>2</i><b>참여자 체크</b><span class="sub"><b id="btPc">${sel.size}</b> / ${mem.length}명 · 이름을 누르면 체크</span></div>
       <div class="btpbar"><button type="button" class="btchip" data-act="bt-pall">전체 선택</button><button type="button" class="btchip" data-act="bt-pnone">전체 해제</button><button type="button" class="btchip" data-act="bt-plast">지난번 참여자 불러오기</button></div>
@@ -2660,8 +2660,7 @@ function btDlgSetT(t){ if($('#btTd')){ $('#btTd').value = BX.ymd(t); $('#btTt').
 function btNxShow(){   // v1.9.15 젠 시각 칸 ↔ 처치 시각 (젠 = 처치 + 리젠)
   const e = $('#btNx'); if(!e || !BDLG?.resp) return; const t = btDlgT();
   e.textContent = t === null ? '시각을 확인하세요' : BX.fmtAt(t);
-  if(t !== null && $('#btNd') && !$('#btNd').matches(':focus') && !$('#btNt').matches(':focus')){ $('#btNd').value = BX.ymd(t + BDLG.resp * 60e3); $('#btNt').value = BX.hmStr(t + BDLG.resp * 60e3); }
-}
+}   // v1.9.18: 젠 칸은 처치 시각을 따라가지 않음 — 날짜는 오늘로 시작, 시각을 넣을 때만 처치 시각을 거꾸로 계산
 function btGenSet(g){   // 젠 시각 g → 처치 시각 = g − 리젠
   if(!BDLG?.resp || g === null) return; const t = g - BDLG.resp * 60e3;
   $('#btTd').value = BX.ymd(t); $('#btTt').value = BX.hmStr(t); btNxShow();
@@ -3661,7 +3660,7 @@ function btChange(e){
     case 'bt-kck': { if(t.checked) BTKSEL.add(t.value); else BTKSEL.delete(t.value); render(); break; }
     case 'bt-shfile': { const fs = [...(t.files || [])]; t.value = ''; if(t.dataset.c) BTS.shk = t.dataset.c; btShotIn(fs, t.dataset.ctx === 'dlg' ? 'dlg' : t.dataset.c); break; }
     case 'bt-pc': btPcCount(); break;
-    case 'bt-ct': btNxShow(); break;
+    case 'bt-ct': if($('#btNt')) $('#btNt').value = ''; if($('#btTxM')?.textContent === '젠 시각에서 계산함'){ $('#btTxM').textContent = ''; } btNxShow(); break;   // v1.9.18 처치 시각을 직접 바꾸면 젠 시각 칸은 비움
     case 'bt-gt': btGenSet(BX.fromInput(`${$('#btNd').value}T${$('#btNt').value}`)); break;   // v1.9.15 젠 날짜 · 시각 칸을 바꾸면 처치 시각을 거꾸로 계산
     case 'bt-dauto': BTS.dauto = t.checked ? 1 : 0; break;
     case 'bt-tday': if(/^\d{4}-\d{2}-\d{2}$/.test(val)){ const mx = BX.ymd(Date.now() + 14 * 86400e3); BTS.tday = val > mx ? mx : val; render(); } break;
@@ -4310,7 +4309,7 @@ document.addEventListener('input', e => {
     else if(t === null){ msg.textContent = '알아볼 수 없는 형식 — 예: 0049, 00:49, 어제 2350'; msg.className = 'sub bad'; }
     else { btDlgSetT(t); msg.textContent = '→ ' + BX.fmtAt(t); msg.className = 'sub ok'; } }
   if(e.target.dataset?.in === 'bt-gx'){ const g = btParseGenText(e.target.value, Date.now(), BDLG?.resp || 0), msg = $('#btGxM');
-    if(!e.target.value.trim()){ msg.textContent = '날짜를 안 쓰면 오늘(처치 시각이 미래가 되면 하루 전)'; msg.className = 'sub'; }
+    if(!e.target.value.trim()){ msg.textContent = '날짜를 안 쓰면 오늘'; msg.className = 'sub'; }
     else if(g === null){ msg.textContent = '알아볼 수 없는 형식 — 예: 2130, 21:30, 내일 0130'; msg.className = 'sub bad'; }
     else { $('#btNd').value = BX.ymd(g); $('#btNt').value = BX.hmStr(g); btGenSet(g); msg.textContent = '젠 ' + BX.fmtAt(g); msg.className = 'sub ok'; } }
   if(e.target.dataset?.in === 'bt-dq'){ BTS.dq = e.target.value; clearTimeout(QT); QT = setTimeout(render, 250); }
