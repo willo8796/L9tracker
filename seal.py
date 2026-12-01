@@ -197,14 +197,33 @@ def seal_drops(src, dst, l9_key):
     print(f"잠금 완료 → {dst} ({os.path.getsize(dst) / 1024:,.0f}KB). 이 파일을 저장소 site 폴더에 올리세요.")
 
 
+def read_clipboard():
+    """윈도 클립보드 글자 읽기 (PowerShell Get-Clipboard). 못 읽으면 빈 문자열"""
+    import subprocess
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"], capture_output=True, timeout=15)
+        for enc in ("utf-8", "cp949"):
+            try:
+                return r.stdout.decode(enc).strip()
+            except UnicodeDecodeError:
+                continue
+    except Exception:
+        pass
+    return ""
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "drops":     # python seal.py drops data/web/data/drops.json site/drops.l9e
-        src = sys.argv[2] if len(sys.argv) > 2 else os.path.join("data", "web", "data", "drops.json")
-        dst = sys.argv[3] if len(sys.argv) > 3 else os.path.join("site", DROPS_SRC)
+        args = [x for x in sys.argv[2:] if not x.startswith("--")]
+        src = args[0] if args else os.path.join("data", "web", "data", "drops.json")
+        dst = args[1] if len(args) > 1 else os.path.join("site", DROPS_SRC)
         key = os.environ.get("L9_KEY", "").strip()
+        if not key and "--clip" in sys.argv:      # 윈도 창에서 붙여넣기가 안 되는 경우: 복사해 둔 키를 클립보드에서 읽음
+            key = read_clipboard().strip().strip('"\'').strip()
+            if key:
+                print(f"  복사해 둔 키를 읽었습니다 ({len(key)}자)")
         if not key:
-            import getpass
-            key = getpass.getpass("관리용 키(GitHub Secrets 의 L9_KEY)를 붙여 넣고 Enter (화면에 보이지 않음): ").strip()
+            key = input("관리용 키(GitHub Secrets 의 L9_KEY)를 입력하고 Enter: ").strip()
         seal_drops(src, dst, key)
         return
     out = sys.argv[1] if len(sys.argv) > 1 else "public"
