@@ -6,7 +6,7 @@
 <meta name="format-detection" content="telephone=no">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self' https://cdn.jsdelivr.net; worker-src 'self' blob: https://cdn.jsdelivr.net; frame-src https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://www.gstatic.com https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self' https://cdn.jsdelivr.net https://www.gstatic.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; worker-src 'self' blob: https://cdn.jsdelivr.net; frame-src https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="theme-color" content="#04070c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
 <title>로드나인 캐릭터 추적기</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/vt323@5.2.7/index.css">
-<link rel="stylesheet" href="style.css?v=1.8.2">
+<link rel="stylesheet" href="style.css?v=1.9.10">
 </head>
 <body>
 <div class="vign"></div>
@@ -45,6 +45,7 @@
       <a href="#chg" data-r="chg">변경 이력</a>
       <a href="#names" data-r="names">닉네임 이력</a>
       <a href="#drop" data-r="drop">드랍율</a>
+      <a href="#boss" data-r="boss">보스 타이머</a>
       <a href="#exp" data-r="exp">경험치 계산기</a>
       <a href="#lvl" data-r="lvl">통합레벨 계산기</a>
       <a href="#track" data-r="track">추적</a>
@@ -118,6 +119,12 @@
   <div class="df"><button class="btn" value="cancel">취소</button><button class="btn pri" type="button" id="btnEOk">저장</button></div>
 </form></dialog>
 
+<dialog id="dlgB"><form method="dialog">
+  <div class="dh" id="bTitle"></div>
+  <div class="db" id="bBody"></div>
+  <div class="df" id="bFoot"></div>
+</form></dialog>
+
 <dialog id="dlgR"><form method="dialog">
   <div class="dh" id="rTitle">알림</div>
   <div class="db"><div class="lines" id="rLines"></div></div>
@@ -128,6 +135,8 @@
 <input type="file" id="fileShot" accept="image/*" multiple hidden>
 <button class="totop" id="toTop" title="맨 위로" aria-label="맨 위로">▲<span>TOP</span></button>
 <div class="toast" id="toast"></div>
-<script src="app.js?v=1.8.2"></script>
+<script src="boss-core.js?v=1.9.10"></script>
+<script src="boss-sync.js?v=1.9.10"></script>
+<script src="app.js?v=1.9.10"></script>
 </body>
 </html>
