@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.16';
+const VERSION = '1.9.17';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2504,7 +2504,8 @@ const btAbbr = b => !b ? '?' : (b.alias && !/^[ㄱ-ㅎ]+$/.test(b.alias) ? b.ali
 const btTReset = () => { const v = Number(bset('tReset', 0)); return Number.isFinite(v) && v > 0 ? v : 0; };   // v1.9.8 타이머 초기화 시각 (이 시각까지의 기록은 타이머 계산에서 뺌, 기록 자체는 남음)
 function btRows(now){
   const by = new Map(), tr = btTReset();
-  for(const c of btCuts()){ if(c.t <= tr) continue; let a = by.get(c.b); if(!a) by.set(c.b, a = []); a.push(c); }
+  // v1.9.17: 초기화 뒤에 등록 · 수정한 기록(ts > 초기화 시각)은 처치 시각이 초기화 전이어도 반영(디스코드 기록 옮기기)
+  for(const c of btCuts()){ if(c.t <= tr && !(c.ts > tr)) continue; let a = by.get(c.b); if(!a) by.set(c.b, a = []); a.push(c); }
   return btVisible().map(b => {
     const resp = btResp(b), own = by.get(b.id) || [];
     return {b, resp, st: BX.bossStatus(b, own, b.after ? by.get(b.after.boss) || [] : [], resp, now), last: BX.lastRec(own, true), any: BX.lastRec(own, false)};
@@ -2969,7 +2970,7 @@ function btResetBtn(scope, title){ const lb = scope === 'timer' ? '타이머 초
 function btTimerTop(){
   const tr = btTReset();
   return `<div class="ctrls btpv btvt"><span class="lbl">보기</span>${seg('bt-tv', BTS.tv, [['all', '전체 보기'], ['day', '날짜별 보기']])}<span class="sp"></span>
-    ${tr ? `<span class="sub rstn">${BX.fmtAt(tr)}에 초기화함 <button class="btchip" data-act="bt-rst-undo">되돌리기</button></span>` : ''}${btResetBtn('timer', '모든 보스를 기록 없음으로 (처치 · 참여 · 사진 기록은 남음)')}</div>`;
+    ${tr ? `<span class="sub rstn">${BX.fmtAt(tr)}에 초기화함 (그 뒤에 등록한 기록은 반영) <button class="btchip" data-act="bt-rst-undo">되돌리기</button></span>` : ''}${btResetBtn('timer', '모든 보스를 기록 없음으로 (처치 · 참여 · 사진 기록은 남음)')}</div>`;
 }
 /* ---------- 타이머 › 날짜별 보기 (v1.9.8): 고른 날의 처치 기록 + 요일보스 일정 + 시간 보스 예상 젠을 시각순으로 */
 function btTDayKey(){ return /^\d{4}-\d{2}-\d{2}$/.test(BTS.tday || '') ? BTS.tday : BX.ymd(Date.now()); }
