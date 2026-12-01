@@ -157,15 +157,16 @@ function distribute({recs, members, scores, ratio, vault, shares, direct}){
   }
   for(const [id, s] of Object.entries(scores || {})){ const v = toInt(s); if(v && row.has(id)) row.get(id).score = v; }
   const rows = [...row.values()];
-  let vaultAmt, aPool, sPool, gPool, D = 0, over = false;
+  let vaultAmt, aPool, sPool, gPool, D = 0, over = false, dPool = 0;
   if(direct){
-    // v1.9.8: 썰자 · 기타는 사람마다 다이아를 직접 입력 → 판매 합계(금고를 뗀 뒤)에서 먼저 빼고, 나머지를 요일보스 참여 : 그 외 보스 참여 = wk : ot 로
+    // v1.9.15: 판매 합계(금고를 뗀 뒤) R 의 wk% → 요일보스 참여, ot% → 그 외 보스 참여 (고정 %, 다시 나누지 않음)
+    // 남는 (100 − wk − ot)% 는 썰자 · 기타 몫 — 사람마다 직접 입력한 다이아가 이 몫에서 나감, 쓰고 남으면 잔여(이월)
     const T = A + B, pc = v => Math.max(0, Math.min(100, toInt(v)));
     vaultAmt = mulDiv(T, vb, 10000);
     for(const [id, d] of Object.entries(direct || {})){ const r = row.get(id); if(!r || !d) continue; r.se = toInt(d.se); r.et = toInt(d.et); D += r.se + r.et; }
-    const R = Math.max(0, T - vaultAmt - D), wk = pc(shares ? shares.wk : 50), ot = pc(shares ? shares.ot : 25), w = wk + ot;
-    over = D > T - vaultAmt;
-    aPool = w ? mulDiv(R, wk, w) : 0; gPool = w ? R - aPool : 0; sPool = 0;
+    const R = T - vaultAmt, wk = pc(shares ? shares.wk : 50), ot = Math.min(pc(shares ? shares.ot : 25), 100 - wk);
+    aPool = mulDiv(R, wk, 100); gPool = mulDiv(R, ot, 100); sPool = 0;
+    dPool = R - aPool - gPool; over = D > dPool;
   } else if(shares){
     const T = A + B, pc = v => Math.max(0, Math.min(100, toInt(v)));
     vaultAmt = mulDiv(T, vb, 10000); const R = T - vaultAmt;
@@ -183,7 +184,7 @@ function distribute({recs, members, scores, ratio, vault, shares, direct}){
   }
   const paid = rows.reduce((x, r) => x + r.total, 0);
   const totSe = rows.reduce((x, r) => x + r.se, 0), totEt = rows.reduce((x, r) => x + r.et, 0);
-  return {rows, sum: {A, B, total: A + B, vault: vaultAmt, aPool, sPool, gPool, totWk, totOc, totScore, totSe, totEt, direct: D, over, paid, rem: A + B - vaultAmt - paid, unpriced, nWk, nOt,
+  return {rows, sum: {A, B, total: A + B, vault: vaultAmt, aPool, sPool, gPool, totWk, totOc, totScore, totSe, totEt, direct: D, dPool, over, paid, rem: A + B - vaultAmt - paid, unpriced, nWk, nOt,
     // 몫은 있는데 받을 사람이 없어 통째로 잔여가 된 경우
     idle: {a: aPool > 0 && !totWk, s: sPool > 0 && !totScore, g: gPool > 0 && !totOc}}};
 }

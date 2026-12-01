@@ -1968,3 +1968,10 @@ dialog.shv::backdrop{background:rgba(0,0,0,.8)}
 .btr,.btrh{grid-template-columns:30px 40px minmax(170px,1.3fr) minmax(170px,1fr) 86px 190px 244px}
 @media (max-width:1250px){ .btr,.btrh{grid-template-columns:28px 40px minmax(140px,1fr) 80px 170px 244px} }
 @media (max-width:640px){ .btr .btr-a{grid-template-columns:repeat(4,minmax(0,1fr))} .btr{grid-template-columns:36px minmax(0,1fr) auto} }
+
+/* v1.9.15 [등록] 창: 젠 시각으로 입력 */
+.cgen{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line2)}
+.cgen .csh{margin-bottom:6px}
+.cgen .ctime{align-items:center}
+.cgen .ctime .lbl{margin-left:6px}
+.cgen #btNx{color:var(--amb);font-family:var(--digit);font-size:16px;font-weight:400}
