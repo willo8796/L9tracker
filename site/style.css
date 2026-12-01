@@ -1975,3 +1975,7 @@ dialog.shv::backdrop{background:rgba(0,0,0,.8)}
 .cgen .ctime{align-items:center}
 .cgen .ctime .lbl{margin-left:6px}
 .cgen #btNx{color:var(--amb);font-family:var(--digit);font-size:16px;font-weight:400}
+/* v1.9.16 참여 순위: 높이 제한 때문에 단(column)이 옆으로 넘쳐 가로 스크롤 → 높이 제한 없이 1위부터 위에서 아래로(단 나눔은 화면 폭에 맞춰 자동) */
+.btrk .btrank{max-height:none;overflow:visible;columns:3 280px;column-gap:28px;column-fill:balance}
+.btrk .btrank li{break-inside:avoid}
+@media (max-width:640px){ .btrk .btrank{columns:1} }
