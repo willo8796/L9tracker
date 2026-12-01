@@ -11,6 +11,7 @@
 const BC = root.BTC;
 const SECTIONS = ['cuts', 'members', 'sales', 'seolja', 'locks', 'settings', 'shots'];
 const FB_VER = '10.14.1';
+let FB_APPN = 0;   // 다시 연결할 때 같은 이름 앱이 겹치지 않게
 const RE_KEY = /^[A-Za-z0-9_-]{1,64}$/;
 const isInt = v => typeof v === 'number' && Number.isInteger(v);
 const str = (v, n) => typeof v === 'string' ? v.slice(0, n).replace(/[\u0000-\u001f\u007f]/g, '') : '';
@@ -109,7 +110,7 @@ function createStore(opt){
       for(const s of SECTIONS){
         const rem = all[s] && typeof all[s] === 'object' ? all[s] : {};
         for(const [k, r] of Object.entries(rem)) if(merge(s, k, r)) ch = true;
-        if(upload && backend) for(const [k, r] of Object.entries(data[s])){ const x = cleanRec(s, k, rem[k]); if(!x || r.ts > x.ts) backend.write(s, k, r); }
+        if(upload && backend && (!ADMIN_SECS.includes(s) || status.admin || status.mode === 'local')) for(const [k, r] of Object.entries(data[s])){ const x = cleanRec(s, k, rem[k]); if(!x || r.ts > x.ts) backend.write(s, k, r); }
       }
       if(ch){ save(); notify(); }
       return ch;
@@ -151,6 +152,22 @@ function createStore(opt){
       for(const w of ['f', 't']){ IDB.del(`${sc}/${id}/${w}`); IDB.del(`local/${id}/${w}`); }
       if(backend && backend.imgDel) await backend.imgDel(id).catch(() => {});
     },
+    // v1.9.14 초기화 전 백업 (길드 공유면 서버, 이 기기만이면 localStorage) — 실패하면 예외 → 초기화하지 않음
+    async bakPut(kind, label, n, payload){
+      const id = 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const rec = {at: Date.now(), kind: String(kind).slice(0, 20), label: String(label).slice(0, 120), n: n | 0, d: JSON.stringify(payload)};
+      if(rec.d.length > 900000) throw new Error('백업이 너무 큽니다');
+      const lk = 'l9boss.bak.' + api.imgScope();       // 이 기기에도 사본 (최근 30개)
+      try{ const a = JSON.parse(localStorage.getItem(lk) || '{}') || {}; a[id] = rec; const ks = Object.keys(a).sort(); while(ks.length > 30) delete a[ks.shift()]; localStorage.setItem(lk, JSON.stringify(a)); }catch(e){ if(!backend || !backend.bakPut) throw new Error('이 브라우저에 백업을 저장하지 못했습니다'); }
+      if(backend && backend.bakPut) await backend.bakPut(id, rec);
+      return id;
+    },
+    async bakList(){
+      const m = new Map();
+      try{ const a = JSON.parse(localStorage.getItem('l9boss.bak.' + api.imgScope()) || '{}') || {}; for(const [id, r] of Object.entries(a)) m.set(id, Object.assign({id, here: true}, r)); }catch(e){}
+      if(backend && backend.bakList){ try{ for(const r of await backend.bakList()) m.set(r.id, Object.assign({}, m.get(r.id), r, {srv: true})); }catch(e){} }
+      return [...m.values()].sort((a, b) => b.at - a.at);
+    },
     reload(){ load(); notify(); },
   };
   return api;
@@ -159,6 +176,7 @@ function createStore(opt){
 /* ---------------------------------------------------------------- 시험용 가짜 백엔드 (BroadcastChannel) */
 const MOCK_ADMIN_PW = 'test-admin';      // 시험용 가짜 서버의 운영진 비밀번호
 const ADMIN_SECS = ['sales', 'seolja', 'locks', 'settings', 'members'];   // 운영진만 쓰는 곳 (Firebase 보안 규칙과 같게)
+const OPEN_SETTINGS = ['tReset'];      // v1.9.14 settings 중 길드원 누구나 쓰는 것 (타이머 초기화)
 function makeMock(code, opt){
   opt = opt || {}; let admin = false;
   const dbKey = 'l9boss.mockdb.' + code;
@@ -179,13 +197,15 @@ function makeMock(code, opt){
     },
     write(sec, key, rec){
       if(opt.offline && opt.offline()) return;
-      if(ADMIN_SECS.includes(sec) && !admin){ setTimeout(() => { h && h.err && h.err('권한 없음 — 운영진만 고칠 수 있는 항목입니다 (설정 › 운영진 로그인)'); h && h.data(readDb()); }, 10); return; }   // 보안 규칙 흉내
+      if(ADMIN_SECS.includes(sec) && !admin && !(sec === 'settings' && OPEN_SETTINGS.includes(key))){ setTimeout(() => { h && h.err && h.err('권한 없음 — 운영진만 고칠 수 있는 항목입니다 (설정 › 운영진 로그인)'); h && h.data(readDb()); }, 10); return; }   // 보안 규칙 흉내
       const db = readDb(); (db[sec] ||= {});
       db[sec][key] = BC.mergeRec(db[sec][key], rec);
       try{ localStorage.setItem(dbKey, JSON.stringify(db)); }catch(e){}
       ch && ch.postMessage({s: sec, k: key});
     },
     log(){},
+    async bakPut(id, rec){ const k = 'l9boss.mockbak.' + code; let a = {}; try{ a = JSON.parse(localStorage.getItem(k) || '{}') || {}; }catch(e){} if(a[id]) throw new Error('이미 있음'); a[id] = rec; localStorage.setItem(k, JSON.stringify(a)); },
+    async bakList(){ try{ const a = JSON.parse(localStorage.getItem('l9boss.mockbak.' + code) || '{}') || {}; return Object.entries(a).map(([id, r]) => Object.assign({id}, r)); }catch(e){ return []; } },
     async adminLogin(pw){ if(pw !== MOCK_ADMIN_PW) throw new Error('비밀번호가 맞지 않습니다'); admin = true; try{ sessionStorage.setItem('l9boss.mockadm.' + code, '1'); }catch(e){} h && h.admin && h.admin(true); },
     async adminLogout(){ admin = false; try{ sessionStorage.removeItem('l9boss.mockadm.' + code); }catch(e){} h && h.admin && h.admin(false); },
     stop(){ h = null; try{ ch && ch.close(); }catch(e){} ch = null; if(onSt) removeEventListener('storage', onSt); },
@@ -221,16 +241,34 @@ function makeFirebase(config, code){
       const base = `https://www.gstatic.com/firebasejs/${FB_VER}/`;
       const [A, AU_, DB] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-database.js')]);
       if(dead) return;
-      AU = AU_; app = A.initializeApp(config, 'l9boss-' + code); auth = AU.getAuth(app);
+      AU = AU_; app = A.initializeApp(config, 'l9boss-' + code + '-' + (++FB_APPN)); auth = AU.getAuth(app);
       if(auth.authStateReady) await auth.authStateReady();
       // v1.9.9 운영진 로그인은 이 탭(창)에서만: 창을 닫으면 풀림. 예전 버전처럼 브라우저에 남아 있던 운영진 로그인은 여기서 정리
       if(auth.currentUser && auth.currentUser.email === email && !admSess()){ await AU.signOut(auth).catch(() => {}); }
       if(!auth.currentUser){ await AU.setPersistence(auth, AU.browserLocalPersistence).catch(() => {}); await AU.signInAnonymously(auth); }      // 길드원: 익명 로그인 (계정 없이 이 기기를 구분)
-      offs.push(AU.onAuthStateChanged(auth, u => h.admin && h.admin(!!(u && u.email === email))));
       db = DB.getDatabase(app);
       api = DB;
+      // v1.9.14 읽기 권한이 잠깐 끊겨도(로그인 바뀜 · 저장된 로그인 만료) 다시 붙음 — 예전엔 permission_denied 한 번이면 끝까지 '오프라인'
+      let rootOff = null, retry = 0, rt = null;
+      const listen = () => {
+        if(dead) return; if(rootOff){ try{ rootOff(); }catch(e){} rootOff = null; }
+        rootOff = DB.onValue(DB.ref(db, root), snap => { retry = 0; h.status('online', ''); h.data(snap.val() || {}); }, async e => {
+          rootOff = null; if(dead) return;
+          h.status('connecting', '다시 연결 중…');
+          if(retry++ >= 6){ h.status('offline', '읽기 실패 — ' + (e && (e.code || e.message) || '') + ' (기록은 이 기기에 저장됨, 새로고침하면 다시 시도)'); return; }
+          clearTimeout(rt); rt = setTimeout(async () => { if(dead) return; if(!auth.currentUser) await AU.signInAnonymously(auth).catch(() => {}); listen(); }, Math.min(15000, 800 * retry));
+        });
+      };
+      let switching = false;
+      offs.push(AU.onAuthStateChanged(auth, async u => {
+        h.admin && h.admin(!!(u && u.email === email));
+        if(dead) return;
+        if(!u){ if(!switching){ await AU.signInAnonymously(auth).catch(() => {}); } return; }   // 로그아웃 순간 → 익명으로 다시 (그 뒤 다시 불림)
+        retry = 0; listen();                                                              // 로그인 사용자가 바뀔 때마다 읽기 다시 붙임
+      }));
+      offs.push(() => { if(rootOff) rootOff(); clearTimeout(rt); });
+      this._sw = v => { switching = v; };
       offs.push(DB.onValue(DB.ref(db, '.info/connected'), s => h.status(s.val() ? 'online' : 'offline', s.val() ? '' : '연결 끊김 — 기록은 이 기기에 저장되고 연결되면 올라갑니다')));
-      offs.push(DB.onValue(DB.ref(db, root), s => h.data(s.val() || {}), e => h.status('offline', e && e.message || '읽기 실패')));
     },
     write(sec, key, rec){
       if(!api || !db) return;
@@ -246,7 +284,10 @@ function makeFirebase(config, code){
       catch(e){ const c = e && e.code || ''; if(auth && !auth.currentUser) await AU.signInAnonymously(auth).catch(() => {});
         throw new Error(/wrong-password|invalid-credential|invalid-login/.test(c) ? '비밀번호가 맞지 않습니다' : /user-not-found/.test(c) ? `운영진 계정이 없습니다 — Firebase 에 ${email} 사용자를 만드세요` : /operation-not-allowed/.test(c) ? 'Firebase 에서 이메일/비밀번호 로그인을 켜야 합니다' : /too-many/.test(c) ? '너무 많이 틀렸습니다 — 잠시 뒤 다시' : '로그인 실패 ' + c); }
     },
-    async adminLogout(){ if(!auth) return; admSess(false); await AU.signOut(auth); await AU.setPersistence(auth, AU.browserLocalPersistence).catch(() => {}); await AU.signInAnonymously(auth); },
+    async adminLogout(){ if(!auth) return; admSess(false); this._sw && this._sw(true); try{ await AU.signOut(auth); await AU.setPersistence(auth, AU.browserLocalPersistence).catch(() => {}); await AU.signInAnonymously(auth); } finally { this._sw && this._sw(false); } },
+    // v1.9.14 초기화 전 백업: backup/<코드>/<id> = {at, kind, label, n, d(JSON 글)} — 길드 기록과 따로, 만들기만(덮어쓰기 금지)
+    async bakPut(id, rec){ if(!api || !db) throw new Error('아직 연결되지 않았습니다'); await api.set(api.ref(db, `backup/${code}/${id}`), rec); },
+    async bakList(){ if(!api || !db) return []; const s = await api.get(api.query(api.ref(db, `backup/${code}`), api.orderByKey(), api.limitToLast(40))); const v = s.val() || {}; return Object.entries(v).map(([id, r]) => Object.assign({id}, r)); },
     log(text){ if(api && db) api.set(api.push(api.ref(db, `${root}/log`)), {t: Date.now(), x: String(text).slice(0, 80)}).catch(() => {}); },
     stop(){ dead = true; for(const f of offs) try{ f(); }catch(e){} offs = []; api = null; },
   };
@@ -269,6 +310,6 @@ function loadCfg(){
 }
 function saveCfg(c){ try{ localStorage.setItem(CFG_KEY, JSON.stringify(c)); }catch(e){} }
 
-root.BT = {SECTIONS, ADMIN_SECS, adminEmail, cleanRec, createStore, makeMock, makeFirebase, parseFbConfig, loadCfg, saveCfg, CFG_KEY};
+root.BT = {SECTIONS, ADMIN_SECS, OPEN_SETTINGS, adminEmail, cleanRec, createStore, makeMock, makeFirebase, parseFbConfig, loadCfg, saveCfg, CFG_KEY};
 if(typeof module !== 'undefined' && module.exports) module.exports = root.BT;
 })(typeof window !== 'undefined' ? window : globalThis);

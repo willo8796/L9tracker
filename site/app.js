@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.13';
+const VERSION = '1.9.14';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2907,12 +2907,50 @@ function btTimer(now){
   return btTimerTop() + quick + tiles + ctrls + list;
 }
 /* ---------- 타이머 보기 바꾸기 · 초기화 (v1.9.8) */
+// v1.9.14 초기화 전 백업 — 저장 못 하면 false (초기화 안 함)
+let BTBAK = null;
+async function btBak(kind, label, n, payload){
+  try{ toast('백업 저장 중…'); await BSTORE.bakPut(kind, label, n, payload); BTBAK = null; return true; }
+  catch(e){ toast('백업을 저장하지 못해 초기화를 멈췄습니다 — ' + (e.message || e) + (btShared() ? ' (Firebase 보안 규칙을 최신으로 게시했는지 확인)' : '')); return false; }
+}
+async function btBakRestore(r){
+  let d; try{ d = JSON.parse(r.d); }catch(e){ toast('백업 내용을 읽지 못했습니다'); return; }
+  const when = BX.fmtAt(r.at);
+  if(r.kind === 'timer'){
+    if(!confirm(`${when} 타이머 초기화 전으로 되돌릴까요?`)) return;
+    if(d.prev > 0) bsetSave('tReset', d.prev); else if(bd().settings.tReset && !bd().settings.tReset.del) BSTORE.del('settings', 'tReset');
+    toast('타이머 초기화를 되돌렸습니다'); render(); return;
+  }
+  if(r.kind === 'part' || r.kind === 'partall'){
+    const list = (d.cuts || []).filter(x => { const c = bd().cuts[x.k]; return c && !c.del && Array.isArray(x.part); });
+    if(!list.length){ toast('되살릴 처치 기록이 없습니다 (처치가 삭제됨)'); return; }
+    if(!confirm(`${when} '${r.label}' 전의 참여 체크를 되살릴까요?\n\n처치 ${list.length}건 — 지금 체크된 것은 그대로 두고 백업의 체크를 더합니다.`)) return;
+    let n = 0; for(const x of list){ const c = bd().cuts[x.k]; const u = [...new Set([...c.part, ...x.part])]; if(u.length !== c.part.length){ BSTORE.set('cuts', x.k, {b: c.b, t: c.t, kind: c.kind, part: u}); n++; } }
+    toast(`참여 체크 ${n}건을 되살렸습니다`); render(); return;
+  }
+  if(r.kind === 'dia'){
+    if(!btAdmin()){ toast('다이아 분배 백업은 운영진만 되살릴 수 있습니다'); return; }
+    if(!confirm(`${when} '${r.label}' 전의 판매 내역 · 썰자 · 기타 지급을 되살릴까요?`)) return;
+    const put = (sec, k, rec) => { if(!rec || rec.del) return; const o = Object.assign({}, rec); delete o.ts; delete o.del; BSTORE.set(sec, k, o); };
+    (d.sales || []).forEach(([k, rec]) => put('sales', k, rec)); (d.seolja || []).forEach(([k, rec]) => put('seolja', k, rec));
+    if(d.etn && d.etn.v && d.pkey) bsetSave('etn_' + d.pkey, d.etn.v);
+    toast('다이아 분배를 되살렸습니다'); render(); return;
+  }
+}
+function btBakSec(){
+  const L = BTBAK && BTBAK.list || [], K = {timer: '타이머', part: '참여', partall: '참여 전체', dia: '다이아'};
+  const body = !BTBAK ? '<div class="ctrls"><button class="btn" data-act="bt-bakload">백업 목록 불러오기</button></div>'
+    : BTBAK.loading ? '<p class="hint2">불러오는 중…</p>'
+    : L.length ? `<div class="tbl" style="margin:0"><table class="rk drt"><tr><th class="l">초기화한 때</th><th>종류</th><th class="l">내용</th><th>건수</th><th>저장 위치</th><th></th></tr>${L.map(r => `<tr><td class="l">${BX.fmtAt(r.at)}</td><td>${esc(K[r.kind] || r.kind)}</td><td class="l">${esc(r.label || '')}</td><td>${nf(r.n || 0)}</td><td class="sub">${r.srv ? '서버' : ''}${r.srv && r.here ? ' · ' : ''}${r.here ? '이 기기' : ''}</td><td><button class="btchip" data-act="bt-bakrest" data-v="${esc(r.id)}"${r.kind === 'dia' && !btAdmin() ? ' disabled title="운영진만"' : ''}>되살리기</button></td></tr>`).join('')}</table></div><div class="ctrls"><button class="btchip" data-act="bt-bakload">다시 불러오기</button></div>`
+    : `<p class="hint2">${BTBAK.err ? '불러오지 못했습니다 — ' + esc(BTBAK.err) : '아직 백업이 없습니다'}</p><div class="ctrls"><button class="btchip" data-act="bt-bakload">다시 불러오기</button></div>`;
+  return `<p class="hint2">타이머 · 참여 · 다이아 초기화를 하면 그 전 상태가 자동으로 백업됩니다${btShared() ? ' (길드 서버와 이 기기에 저장 — 길드원 모두 볼 수 있음)' : ' (이 기기에 저장)'}. [되살리기]로 되돌릴 수 있고, 백업이 저장되지 않으면 초기화도 하지 않습니다.</p>${body}`;
+}
 function btResetBtn(scope, title){ const lb = scope === 'timer' ? '타이머 초기화' : scope === 'part' ? (BTS.pv === 'week' ? '이 기간 참여 초기화' : '이 날 참여 초기화') : '이 기간 분배 초기화';
-  return `<button class="btchip del rst" data-act="bt-rst" data-v="${scope}" title="${esc(title)}${btAdmin() ? '' : ' (운영진만)'}">${lb}</button>`; }
+  return `<button class="btchip del rst" data-act="bt-rst" data-v="${scope}" title="${esc(title)}${scope === 'dia' && !btAdmin() ? ' (운영진만)' : ' — 초기화 전 상태는 자동 백업'}">${lb}</button>`; }
 function btTimerTop(){
   const tr = btTReset();
   return `<div class="ctrls btpv btvt"><span class="lbl">보기</span>${seg('bt-tv', BTS.tv, [['all', '전체 보기'], ['day', '날짜별 보기']])}<span class="sp"></span>
-    ${tr ? `<span class="sub rstn">${BX.fmtAt(tr)}에 초기화함${btAdmin() ? ' <button class="btchip" data-act="bt-rst-undo">되돌리기</button>' : ''}</span>` : ''}${btResetBtn('timer', '모든 보스를 기록 없음으로 (처치 · 참여 · 사진 기록은 남음)')}</div>`;
+    ${tr ? `<span class="sub rstn">${BX.fmtAt(tr)}에 초기화함 <button class="btchip" data-act="bt-rst-undo">되돌리기</button></span>` : ''}${btResetBtn('timer', '모든 보스를 기록 없음으로 (처치 · 참여 · 사진 기록은 남음)')}</div>`;
 }
 /* ---------- 타이머 › 날짜별 보기 (v1.9.8): 고른 날의 처치 기록 + 요일보스 일정 + 시간 보스 예상 젠을 시각순으로 */
 function btTDayKey(){ return /^\d{4}-\d{2}-\d{2}$/.test(BTS.tday || '') ? BTS.tday : BX.ymd(Date.now()); }
@@ -3153,7 +3191,7 @@ function btDayTab(){
     + `<div class="dk${sm ? ' selm' : ''}">${left}${strip}${board}</div>` + add;
 }
 function btPartTab(){
-  const views = `<div class="ctrls btpv"><span class="lbl">보기</span>${seg('bt-pv', BTS.pv, [['day', '일자별 기록 · 체크'], ['week', '기간 표']])}${BTS.pv === 'week' ? seg('bt-pm', BTS.pm, [['boss', '처치별'], ['date', '날짜별 합계']]) : ''}<span class="sp"></span>${btResetBtn('part', BTS.pv === 'week' ? '보고 있는 기간의 참여 체크를 모두 해제' : '고른 날의 참여 체크를 모두 해제')}<button class="btchip del rst" data-act="bt-rst" data-v="partall" title="모든 날짜의 참여 체크를 모두 해제${btAdmin() ? '' : ' (운영진만)'}">전체 참여 초기화</button></div>`;
+  const views = `<div class="ctrls btpv"><span class="lbl">보기</span>${seg('bt-pv', BTS.pv, [['day', '일자별 기록 · 체크'], ['week', '기간 표']])}${BTS.pv === 'week' ? seg('bt-pm', BTS.pm, [['boss', '처치별'], ['date', '날짜별 합계']]) : ''}<span class="sp"></span>${btResetBtn('part', BTS.pv === 'week' ? '보고 있는 기간의 참여 체크를 모두 해제' : '고른 날의 참여 체크를 모두 해제')}<button class="btchip del rst" data-act="bt-rst" data-v="partall" title="모든 날짜의 참여 체크를 모두 해제 — 초기화 전 상태는 자동 백업">전체 참여 초기화</button></div>`;
   if(BTS.pv !== 'week') return views + btDayTab() + btMemBox();
   return views + btWeekTab() + btMemBox();
 }
@@ -3335,6 +3373,7 @@ function btSetTab(){
         <button class="btchip${BTS.shid ? ' on' : ''}" data-act="bt-shid" aria-pressed="${BTS.shid ? 'true' : 'false'}">바꾼 것만 (${nResp + nHide})</button></div>
       <p class="hint2">일반 보스는 리젠 간격(분)을 입력하면 게임 데이터 값 대신 씁니다 (비우면 기본값). 숨긴 보스는 타이머 목록에서 빠집니다.</p>
       ${bl.length ? `<div class="tbl" style="margin:0"><table class="rk drt btbs"><tr><th class="l">보스</th><th>종류</th><th>리젠 간격 · 일정</th><th>숨기기</th></tr>${boss}</table></div>` : '<div class="empty">맞는 보스가 없습니다</div>'}`)
+    + sec('bak', false, '초기화 백업 · 되살리기', '초기화 전 상태 자동 저장', btBakSec())
     + sec('sync', s.mode === 'local' || s.state !== 'online', '길드 공유 (동기화)', esc(btSyncLabel()), `
       <div class="ctrls">${BT_FIX ? '<span class="lbl">연결 상태</span>' : `<span class="lbl">저장 방식</span>${seg('bt-sync', BCFG.sync, syncOpts)}`}<span class="btb s-${s.state === 'online' ? 'present' : s.state === 'offline' ? 'late' : 'none'}">${esc(btSyncLabel())}</span></div>
       ${BT_FIX ? `<p class="hint2"><b>이 사이트는 길드 코드 ${esc(BT_FIX.code)} 에 자동으로 연결됩니다.</b> 길드원은 따로 입력할 것이 없습니다. (길드 코드 · 연결 정보는 사이트의 boss/guild.json 에서 정합니다)</p>` : BCFG.sync === 'local' ? '<p class="hint2">지금은 이 브라우저에만 기록합니다. 길드원과 같이 쓰려면 [Firebase 공유]를 고르세요 (설정 방법: 프로그램 폴더의 보스타이머_Firebase설정).</p>' : `<div class="btcfg">
@@ -3377,7 +3416,7 @@ function btSaleUpdate(k, patch){
 }
 function btMemberSet(list){ list.forEach((m, i) => { if(m.o !== i) BSTORE.set('members', m.id, {n: m.n, o: i}); }); }
 // 운영진만 하는 동작 (길드 공유에서는 Firebase 보안 규칙도 같은 범위를 막음: sales · seolja · locks · settings · members)
-const BT_ADM_ACTS = new Set(['bt-madd', 'bt-msort', 'bt-mup', 'bt-mdown', 'bt-mdel', 'bt-sladd', 'bt-sldel', 'bt-lock', 'bt-rst', 'bt-rst-undo']);
+const BT_ADM_ACTS = new Set(['bt-madd', 'bt-msort', 'bt-mup', 'bt-mdown', 'bt-mdel', 'bt-sladd', 'bt-sldel', 'bt-lock']);   // v1.9.14 타이머 · 참여 초기화는 누구나 (다이아 초기화는 안에서 운영진 확인)
 const BT_ADM_CH = new Set(['bt-mname', 'bt-dir', 'bt-etn', 'bt-sh', 'bt-ratio', 'bt-vault', 'bt-resp', 'bt-hide', 'bt-slitem', 'bt-sldia', 'bt-sldate']);
 async function btAct(act, b){
   const v = b.dataset.v, id = Number(v), need = () => { if(btAdmin()) return true; toast(btShared() ? '운영진 로그인이 필요합니다 (설정 › 운영진 로그인)' : '운영진 PIN 이 필요합니다 (설정 탭)'); return false; };
@@ -3497,33 +3536,41 @@ async function btAct(act, b){
     case 'bt-tcopy': toast(await copyText(btDayText(btTDayKey(), Date.now())) ? '시간표를 복사했습니다 — 카톡 · 디스코드 채팅창에 붙여넣으세요' : '복사하지 못했습니다'); break;
     case 'bt-tdg': { const today = BX.ymd(Date.now()), mx = BX.ymd(Date.now() + 14 * 86400e3); BTS.tday = v === '0' ? today : BX.ymd(BX.ymdMs(btTDayKey()) + Number(v) * 86400e3 + 3600e3); if(BTS.tday > mx) BTS.tday = mx; await redo(); break; }
     case 'bt-tslot': { const t = Number(b.dataset.t); btOpenCut(id, null, Math.min(isFinite(t) ? t : Date.now(), Date.now())); break; }
+    case 'bt-bakload': BTBAK = {loading: true, list: []}; render(); try{ BTBAK = {list: await BSTORE.bakList()}; }catch(e){ BTBAK = {list: [], err: e.message}; } render(); break;
+    case 'bt-bakrest': { const r = (BTBAK && BTBAK.list || []).find(x => x.id === v); if(r) await btBakRestore(r); break; }
     case 'bt-rst-undo': if(confirm('타이머 초기화를 되돌릴까요?\n초기화 전 기록으로 다시 계산합니다.')){ BSTORE.del('settings', 'tReset'); toast('되돌렸습니다'); await redo(); } break;
     case 'bt-rst': {
       if(v === 'timer'){
         if(!confirm('보스 타이머를 초기화할까요?\n\n모든 보스가 \'기록 없음\'으로 돌아갑니다.\n처치 · 참여 · 증빙 사진 기록은 지워지지 않고, [되돌리기]로 되살릴 수 있습니다.')) break;
-        bsetSave('tReset', Date.now()); toast('보스 타이머를 초기화했습니다 — 잡으면 [컷]'); await redo(); break;
+        if(!await btBak('timer', '타이머 초기화', 1, {prev: btTReset()})) break;
+        bsetSave('tReset', Date.now()); toast('보스 타이머를 초기화했습니다 (백업 저장됨) — 잡으면 [컷]'); await redo(); break;
       }
       if(v === 'part'){
         const wk = BTS.pv === 'week', p = btPeriod(), cs = (wk ? btPeriodCuts(p, 'all') : btDayCuts()).filter(c => c.part.length);
         const lab = wk ? `${p.from} ~ ${p.to}` : btDayKey();
         if(!cs.length){ toast(`${lab} — 지울 참여 체크가 없습니다`); break; }
         if(!confirm(`${lab} 참여도를 초기화할까요?\n\n처치 ${cs.length}건의 참여 체크(${cs.reduce((a, c) => a + c.part.length, 0)}개)를 모두 해제합니다.\n처치 기록과 증빙 사진은 남습니다. 되돌릴 수 없습니다.`)) break;
+        if(!await btBak('part', `참여 초기화 ${lab}`, cs.length, {cuts: cs.map(c => ({k: c.k, part: c.part}))})) break;
         for(const c of cs) BSTORE.set('cuts', c.k, {b: c.b, t: c.t, kind: c.kind, part: []});
-        toast(`참여 체크 ${cs.length}건을 초기화했습니다`); await redo(); break;
+        toast(`참여 체크 ${cs.length}건을 초기화했습니다 (백업 저장됨 — 설정 › 초기화 백업에서 되살리기)`); await redo(); break;
       }
       if(v === 'partall'){
         const cs = btCuts().filter(c => c.part.length);
         if(!cs.length){ toast('지울 참여 체크가 없습니다'); break; }
         const days = new Set(cs.map(c => BX.ymd(c.t))).size;
         if(!confirm(`참여도를 전체 초기화할까요?\n\n모든 날짜(${days}일) · 처치 ${cs.length}건의 참여 체크(${cs.reduce((a, c) => a + c.part.length, 0)}개)를 모두 해제합니다.\n정산 확정된 기간도 포함됩니다. 처치 기록과 증빙 사진은 남습니다.`)) break;
-        if(!confirm('정말 전체 초기화할까요? 되돌릴 수 없습니다.')) break;
+        if(!confirm('정말 전체 초기화할까요?\n(초기화 전 상태는 백업으로 저장되어 설정 › 초기화 백업에서 되살릴 수 있습니다)')) break;
+        if(!await btBak('partall', `전체 참여 초기화 (${days}일)`, cs.length, {cuts: cs.map(c => ({k: c.k, part: c.part}))})) break;
         for(const c of cs) BSTORE.set('cuts', c.k, {b: c.b, t: c.t, kind: c.kind, part: []});
         BSTORE.log('part reset all'); toast(`참여 체크 ${cs.length}건을 전체 초기화했습니다`); await redo(); break;
       }
       if(v === 'dia'){
+        if(!btAdmin()){ toast('다이아 분배 초기화는 운영진만 할 수 있습니다 (설정 › 운영진 로그인)'); break; }
         const p = btPeriod(), sl = btSaleList(p), dk = Object.keys(bd().seolja).filter(k => !bd().seolja[k].del && (k.startsWith(`d_${p.key}_`) || k.startsWith(`e_${p.key}_`)));
         if(!sl.length && !dk.length){ toast(`${p.from} ~ ${p.to} — 지울 판매 · 썰자 · 기타 기록이 없습니다`); break; }
         if(!confirm(`${p.from} ~ ${p.to} 다이아 분배를 초기화할까요?\n\n판매 내역 ${sl.length}건, 썰자 · 기타 지급 ${dk.length}건을 지웁니다.\n참여 기록은 남습니다. 되돌릴 수 없습니다.`)) break;
+        if(!btAdmin()){ toast('다이아 분배 초기화는 운영진만 할 수 있습니다 (설정 › 운영진 로그인)'); break; }
+        if(!await btBak('dia', `분배 초기화 ${p.from} ~ ${p.to}`, sl.length + dk.length, {sales: sl.map(x => [x.k, bd().sales[x.k]]), seolja: dk.map(k => [k, bd().seolja[k]]), etn: bd().settings['etn_' + p.key] || null, pkey: p.key})) break;
         sl.forEach(x => BSTORE.del('sales', x.k)); dk.forEach(k => BSTORE.del('seolja', k)); if(bd().settings['etn_' + p.key]) BSTORE.del('settings', 'etn_' + p.key);
         toast('다이아 분배를 초기화했습니다'); await redo(); break;
       }
