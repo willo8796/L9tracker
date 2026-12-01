@@ -1988,3 +1988,30 @@ dialog.shv::backdrop{background:rgba(0,0,0,.8)}
 .btq-g textarea:focus{border-color:var(--amb);box-shadow:0 0 8px rgba(255,210,122,.25)}
 .btn.gen{color:#1a1200;background:var(--amb);border-color:var(--amb)}
 @media (max-width:640px){ .btq-r{flex-wrap:wrap} .btqk{min-width:0;flex-basis:100%;justify-content:flex-start;border:0;padding:0 0 2px} }
+/* v1.9.20 빠른 입력 버튼 크기 통일 */
+.btq-r .btqb{flex:0 0 112px;width:112px;justify-content:center;text-align:center;padding-left:0;padding-right:0}
+@media (max-width:640px){ .btq-r .btqb{flex:0 0 96px;width:96px} }
+/* v1.9.20 안장 · 신화 보스 */
+.btg{flex:0 0 auto;font-size:10.5px;line-height:1;padding:3px 5px;border:1px solid;letter-spacing:.03em}
+.btg.sad{color:#5fe3c0;border-color:rgba(95,227,192,.6);background:rgba(95,227,192,.08)}
+.btg.myth{color:#ff6b6b;border-color:rgba(255,107,107,.65);background:rgba(255,107,107,.08)}
+.btr.tg-sad,.btc.tg-sad{box-shadow:inset 3px 0 0 #5fe3c0}
+.btr.tg-myth,.btc.tg-myth{box-shadow:inset 3px 0 0 #ff6b6b}
+.btr.tg-sad.tg-myth,.btc.tg-sad.tg-myth{box-shadow:inset 3px 0 0 #ff6b6b,inset 6px 0 0 #5fe3c0}
+.btr.tg-sad .btr-n .nm b,.btc.tg-sad .nm b{color:#5fe3c0}
+.btr.tg-myth .btr-n .nm b,.btc.tg-myth .nm b{color:#ff8a8a}
+/* v1.9.20 화면 알림: 깜빡임(1초에 한 번, 3번) · 가운데 팝업 */
+#btFlash{position:fixed;inset:0;z-index:9998;pointer-events:none;border:6px solid #ffd27a;background:rgba(255,210,122,.16);animation:btflash 1s ease-in-out 3 both}
+@keyframes btflash{0%,100%{opacity:0}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){#btFlash{animation:none;opacity:.6}}
+#btPop{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);padding:16px}
+#btPop .bpw{width:min(440px,100%);max-height:80vh;overflow:auto;background:#050a11;border:1px solid #ffd27a;box-shadow:0 0 0 1px rgba(255,210,122,.3),0 0 40px rgba(255,210,122,.25)}
+#btPop .bph{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line2)}
+#btPop .bph b{color:#ffd27a;font-weight:400;letter-spacing:.06em;font-size:15px}
+#btPop .bpr{display:grid;grid-template-columns:48px 1fr auto;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px dashed var(--line2)}
+#btPop .bpn b{color:var(--hi);font-weight:400;font-size:16px;margin-right:6px}
+#btPop .bpn .btg{vertical-align:2px;margin-right:4px}
+#btPop .bpt{font-family:var(--digit);font-size:24px;color:#ffd27a;text-align:right;line-height:1.1}
+#btPop .bpt small{display:block;font-size:11px;color:var(--dim);font-family:inherit}
+#btPop .bpr.on .bpt{color:var(--up)}
+#btPop .bpf{display:flex;justify-content:flex-end;padding:12px 16px}

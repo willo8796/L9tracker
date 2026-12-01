@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.19';
+const VERSION = '1.9.20';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2523,6 +2523,22 @@ function btKind(b, resp){
   if(b.type === 'week') return BX.schedText(b.sched) || '일정 없음';
   return b.after.text || '다른 보스 처치 뒤 등장';
 }
+/* v1.9.20 안장 · 신화 보스 표시: 안장 = 주요 보상 이름 또는 드랍표에 '안장', 신화 = 드랍표에 신화 등급 아이템 (드랍표는 불러온 뒤 다시 그림) */
+let BT_TAGS = null;
+function btTagsCalc(G){
+  const m = new Map(), gm = G ? G.grades.indexOf('신화') : -1;
+  let mi = null, byMon = null;
+  if(G){ mi = new Map(G.mons.map((x, i) => [x[0], i])); byMon = new Map(); for(let i = 0; i < G.nm; i++){ const s = G.u[i * 5]; let a = byMon.get(s); if(!a) byMon.set(s, a = []); a.push(i); } }
+  for(const b of BTD.boss){
+    const all = G && b.mon != null && mi.has(b.mon) ? (byMon.get(mi.get(b.mon)) || []).map(i => G.items[G.u[i * 5 + 1]]) : [];
+    const sad = (b.rewn || []).some(n => /안장/.test(n)) || all.some(it => /안장/.test(it[1])), myth = gm >= 0 && all.some(it => it[2] === gm);
+    if(sad || myth) m.set(b.id, {sad, myth});
+  }
+  return m;
+}
+function btTags(){ if(!BT_TAGS){ BT_TAGS = btTagsCalc(null); loadDrops().then(G => { if(G){ BT_TAGS = btTagsCalc(G); if(route() === 'boss' && BTS.tab === 'timer' && !btBusy()) render(); } }).catch(() => {}); } return BT_TAGS; }
+function btTagHtml(b){ const t = btTags().get(b.id); return t ? `${t.sad ? '<span class="btg sad" title="안장이 나오는 보스">안장</span>' : ''}${t.myth ? '<span class="btg myth" title="신화 등급 아이템이 나오는 보스">신화</span>' : ''}` : ''; }
+function btTagCls(b){ const t = btTags().get(b.id); return t ? `${t.sad ? ' tg-sad' : ''}${t.myth ? ' tg-myth' : ''}` : ''; }
 function btImg(b){ return b.img ? `<img class="bimg" src="${esc(b.img)}" alt="" loading="lazy" width="48" height="48">` : `<span class="bimg ph">${esc(b.name.slice(0, 1))}</span>`; }
 document.addEventListener('error', e => { const i = e.target; if(i && i.tagName === 'IMG' && i.classList.contains('bimg')){ const s = document.createElement('span'); s.className = 'bimg ph'; s.textContent = '?'; i.replaceWith(s); } }, true);
 
@@ -2893,8 +2909,8 @@ function btActs(r, small){
 }
 function btCard(r, now){
   const {b, st, resp} = r, fav = btFav(b.id);
-  return `<div class="btc s-${st.state}${BX.isToday(st, now) ? ' td' : ''}${BTS.open === String(b.id) ? ' open' : ''}" data-bid="${b.id}">
-    <div class="btc-h">${btImg(b)}<div class="btc-t"><div class="nm"><b>${esc(b.name)}</b><span class="cfb c3">${BT_ENDING[b.type]}</span></div>
+  return `<div class="btc s-${st.state}${BX.isToday(st, now) ? ' td' : ''}${BTS.open === String(b.id) ? ' open' : ''}${btTagCls(b)}" data-bid="${b.id}">
+    <div class="btc-h">${btImg(b)}<div class="btc-t"><div class="nm"><b>${esc(b.name)}</b>${btTagHtml(b)}<span class="cfb c3">${BT_ENDING[b.type]}</span></div>
       <div class="sub">${b.lvl ? `Lv.${b.lvl}` : ''}${b.map ? `${b.lvl ? ' · ' : ''}${esc(b.map)}` : ''}</div></div>
       <button class="fav${fav ? ' on' : ''}" data-act="bt-fav" data-v="${b.id}" title="즐겨찾기" aria-label="즐겨찾기">${fav ? '★' : '☆'}</button></div>
     <div class="btc-n"><span class="btb s-${st.state}">${BT_ST[st.state]}</span><span class="btc-r" data-bt-at="${b.id}">${btRemain(st, now)}</span></div>
@@ -2909,10 +2925,10 @@ function btRow(r, now){
   const {b, st, resp} = r, fav = btFav(b.id), bk = btBucket(st, now), open = BTS.open === String(b.id);
   const at = st.state === 'late' ? `지난 젠 ${BX.fmtAt(st.at)}` : isFinite(st.at) ? BX.fmtAt(st.at) : '';
   const td = BX.isToday(st, now) || (b.type === 'week' && st.last && BX.ymd(st.last.start) === BX.ymd(now));
-  return `<div class="btr s-${st.state} k-${bk}${td ? ' td' : ''}${open ? ' open' : ''}" data-bid="${b.id}">
+  return `<div class="btr s-${st.state} k-${bk}${td ? ' td' : ''}${open ? ' open' : ''}${btTagCls(b)}" data-bid="${b.id}">
     <button class="fav${fav ? ' on' : ''}" data-act="bt-fav" data-v="${b.id}" title="즐겨찾기" aria-label="즐겨찾기">${fav ? '★' : '☆'}</button>
     ${btImg(b)}
-    <div class="btr-n"><div class="nm"><b>${esc(b.name)}</b><span class="ty t-${b.type}">${BT_ENDING[b.type]}</span>${td ? `<span class="tdg">${BX.isToday(st, now) ? '오늘 젠' : `오늘 ${BX.hmStr(st.last.start)} 젠 지남`}</span>` : ''}</div>
+    <div class="btr-n"><div class="nm"><b>${esc(b.name)}</b>${btTagHtml(b)}<span class="ty t-${b.type}">${BT_ENDING[b.type]}</span>${td ? `<span class="tdg">${BX.isToday(st, now) ? '오늘 젠' : `오늘 ${BX.hmStr(st.last.start)} 젠 지남`}</span>` : ''}</div>
       <div class="sub">${b.lvl ? `Lv.${b.lvl}` : ''}${b.map ? `${b.lvl ? ' · ' : ''}${esc(b.map)}` : ''}</div></div>
     <div class="btr-k" title="${esc(btKind(b, resp))}"><div class="kt">${esc(btKind(b, resp))}</div><div class="sub">${st.state === 'unk' ? `<span style="color:var(--amb)">${esc(btWhen(r))}</span>` : r.last ? `<button class="lcut" data-act="bt-cedit" data-k="${esc(r.last.k)}" title="마지막 처치 시각 · 참여자 고치기">마지막 컷 ${BX.mdStr(r.last.t)} ${BX.hmStr(r.last.t)} ✎</button>` : st.state === 'none' || st.state === 'noresp' || st.state === 'done' ? esc(btWhen(r)) : ''}</div></div>
     <div class="btr-s"><span class="btb s-${st.state}">${BT_ST[st.state]}</span></div>
@@ -2945,9 +2961,9 @@ function btTimer(now){
   const cnt = k => base.filter(r => btInSt(r, k, now)).length;
   const next = all.filter(r => (r.st.state === 'wait' || r.st.state === 'soon') && isFinite(r.st.at)).sort((a, b) => a.st.at - b.st.at)[0];
   const quick = `<div class="btq"><div class="btq-r"><span class="btqk cut">컷 입력</span><textarea id="btQ" data-in="bt-qc" rows="1" spellcheck="false" aria-label="빠른 컷" placeholder="빠른 입력 — ㅂㅇ ㅋ(컷) · 0049 ㄹㄹㅂ ㅋ(그 시각) · ㅂㅇ ?(미확인, ㅁ도 됨) · 디스코드 대화를 통째로 붙여넣어도 됨   Enter 실행">${esc(BTS.qc)}</textarea>
-      <button class="btn pri" data-act="bt-qrun">기록</button></div><div class="btqp" id="btQp"></div>
-    <div class="btq-r btq-g"><span class="btqk gen">젠 입력</span><textarea id="btQg" data-in="bt-qg" rows="1" spellcheck="false" aria-label="젠 시각 빠른 입력" placeholder="젠 시각 입력 — 2130 ㅂㅇ · ㅂㅇ 21:30 · 내일 0130 ㄹㄹㅂ · 12/02 0700 베나 (일반 보스만, 리젠만큼 거꾸로 계산해 처치로 기록)   Enter 실행">${esc(BTS.qg || '')}</textarea>
-      <button class="btn gen" data-act="bt-qgrun">젠 등록</button></div><div class="btqp" id="btQgp"></div></div>`;
+      <button class="btn pri btqb" data-act="bt-qrun">컷 등록</button></div><div class="btqp" id="btQp"></div>
+    <div class="btq-r btq-g"><span class="btqk gen">젠 입력</span><textarea id="btQg" data-in="bt-qg" rows="1" spellcheck="false" aria-label="젠 시각 빠른 입력" placeholder="젠 시각 입력 — 2130 ㅂㅇ · ㅂㅇ 21:30 · 내일 0130 ㄹㄹㅂ · 12/02 0700 베나 (일반 보스만)   Enter 실행">${esc(BTS.qg || '')}</textarea>
+      <button class="btn gen btqb" data-act="bt-qgrun">젠 등록</button></div><div class="btqp" id="btQgp"></div></div>`;
   const tiles = `<div class="btsum">${next ? `<div class="btnx"><span class="lb">다음 젠</span><b>${esc(next.b.name)}</b><span class="r" data-bt-at="${next.b.id}">${btRemain(next.st, now)}</span><span class="sub">${BX.hmStr(next.st.at)}${next.b.map ? ' · ' + esc(next.b.map) : ''}</span></div>` : ''}
     <div class="btst">${BT_STF.map(([k, l]) => { const n = cnt(k); return `<button class="btt k-${k}${BTF.st === k ? ' on' : ''}${n ? '' : ' z'}" data-act="bt-st" data-v="${k}"><b>${nf(n)}</b><span>${l}</span></button>`; }).join('')}</div></div>`;
   const mob = window.matchMedia('(max-width:640px)').matches, fopen = BTS.fopen === null ? !mob : BTS.fopen;
@@ -3149,6 +3165,43 @@ function btBeep(){
     for(const k of [0, 0.28]){ const o = A.createOscillator(), g = A.createGain(); o.frequency.value = 880; o.connect(g); g.connect(A.destination); g.gain.setValueAtTime(.12, t0 + k); g.gain.exponentialRampToValueAtTime(.001, t0 + k + .22); o.start(t0 + k); o.stop(t0 + k + .24); }
     setTimeout(() => A.close(), 900); }catch(e){}
 }
+/* ---------- v1.9.20 화면 알림: 접속해 있을 때 10 / 5 / 1분 전 — 화면 깜빡임 · 가운데 팝업 (이 기기 설정) */
+const BT_SCR = new Set(), BT_POP = new Map();
+function btFlash(){
+  if(!BCFG.flash) return;
+  let el = document.getElementById('btFlash'); if(el) el.remove();
+  el = document.createElement('div'); el.id = 'btFlash'; el.setAttribute('aria-hidden', 'true'); document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3300);
+}
+function btPopDraw(now){
+  let el = document.getElementById('btPop');
+  for(const [k, x] of BT_POP) if(now - x.at > 2 * 60e3) BT_POP.delete(k);
+  if(!BT_POP.size){ if(el) el.remove(); return; }
+  if(!el){ el = document.createElement('div'); el.id = 'btPop'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-label', '보스 젠 알림'); document.body.appendChild(el); }
+  const list = [...BT_POP.values()].sort((a, b) => a.at - b.at);
+  el.innerHTML = `<div class="bpw"><div class="bph"><b>보스 젠 알림</b><span class="sub">${BX.fmtAt(now)}</span></div>
+    ${list.map(x => `<div class="bpr${x.at <= now ? ' on' : ''}">${btImg(x.b)}<div class="bpn"><b>${esc(x.b.name)}</b>${btTagHtml(x.b)}<div class="sub">${BX.hmStr(x.at)} 젠${x.b.map ? ' · ' + esc(x.b.map) : ''}</div></div>
+      <div class="bpt">${x.at > now ? BX.fmtDur(x.at - now) : '젠!'}<small>${x.at > now ? `${x.step}분 알림` : '등장'}</small></div></div>`).join('')}
+    <div class="bpf"><button class="btn pri" data-act="bt-popok">확인</button></div></div>`;
+}
+function btScrAlert(r, step, now){
+  const k = r.b.id + '_' + r.st.at;
+  BT_POP.set(k, {b: r.b, at: r.st.at, step});
+  btFlash(); if(BCFG.pop) btPopDraw(now); else BT_POP.clear();
+  if(BCFG.sound && !BCFG.notify) btBeep();
+}
+function btScrCheck(pool, now){
+  const steps = (BCFG.steps || []).slice().sort((a, b) => a - b); if(!steps.length || (!BCFG.flash && !BCFG.pop)) return;
+  for(const r of pool){
+    if(!(r.st.state === 'wait' || r.st.state === 'soon')) continue;
+    const d = r.st.at - now; if(!(d > 0)) continue;
+    const step = steps.find(n => d <= n * 60e3); if(step === undefined) continue;
+    const k = r.b.id + '_' + r.st.at + '_' + step; if(BT_SCR.has(k)) continue;
+    for(const n of steps) if(n >= step) BT_SCR.add(r.b.id + '_' + r.st.at + '_' + n);   // 늦게 열었으면 가장 가까운 단계 하나만
+    if(BT_SCR.size > 1200) BT_SCR.clear();
+    btScrAlert(r, step, now);
+  }
+}
 function btTick(){
   if(!BSTORE || !BTD.boss.length) return;
   const now = Date.now(), rows = btRows(now), map = new Map(rows.map(r => [r.b.id, r]));
@@ -3157,6 +3210,7 @@ function btTick(){
     if(rows.map(r => r.b.id + btBucket(r.st, now) + r.st.state).join() !== BTSIG && !btBusy()) render();
   }
   const pool = rows.filter(r => !BCFG.fav.length || btFav(r.b.id));
+  btScrCheck(pool, now); if(BT_POP.size) btPopDraw(now);
   if(BCFG.notify){
     for(const r of pool){
       const d = r.st.at - now;
@@ -3424,10 +3478,14 @@ function btSetTab(){
     <td>${b.type === 'time' ? `<input data-ch="bt-resp" data-id="${b.id}" inputmode="numeric" value="${ch ? v : ''}" placeholder="${b.respawn || '입력'}" style="width:80px;text-align:right"${dis}> <span class="sub">분${cur ? ` = ${esc(BX.fmtMin(cur))}` : ''}</span>` : `<span class="sub">${esc(btKind(b, 0))}</span>`}</td>
     <td><label class="bthk"><input type="checkbox" data-ch="bt-hide" data-id="${b.id}" ${btHidden(b) ? 'checked' : ''}${dis}> 숨김</label></td></tr>`; }).join('');
   const perm = 'Notification' in window ? (Notification.permission === 'granted' ? '허용' : Notification.permission === 'denied' ? '차단됨' : '아직 묻지 않음') : '지원 안 함';
-  return sec('noti', true, '알림', `${BCFG.notify ? `켜짐 · ${BCFG.pre}분 전${BCFG.sound ? ' · 소리' : ''}` : '꺼짐'} · 이 기기만`, `
+  return sec('noti', true, '알림', `${BCFG.notify ? `켜짐 · ${BCFG.pre}분 전${BCFG.sound ? ' · 소리' : ''}` : '꺼짐'} · 화면 ${BCFG.flash || BCFG.pop ? [BCFG.flash ? '깜빡임' : '', BCFG.pop ? '팝업' : ''].filter(Boolean).join(' · ') + ' ' + ((BCFG.steps || []).join(' · ') || '-') + '분 전' : '꺼짐'} · 이 기기만`, `
       <div class="ctrls"><span class="lbl">젠 알림</span>${seg('bt-notify', BCFG.notify ? '1' : '0', [['1', '켜기'], ['0', '끄기']])}<span class="lbl">소리</span>${seg('bt-sound', BCFG.sound ? '1' : '0', [['1', '켜기'], ['0', '끄기']])}
       <span class="lbl">미리</span><select data-ch="bt-pre">${[1, 3, 5, 10, 15, 30].map(n => `<option value="${n}"${BCFG.pre === n ? ' selected' : ''}>${n}분 전</option>`).join('')}</select></div>
-      <p class="hint2">브라우저 알림 권한: ${perm} · 즐겨찾기(★)가 있으면 즐겨찾기 보스만 알립니다.</p>`)
+      <p class="hint2">브라우저 알림 권한: ${perm} · 즐겨찾기(★)가 있으면 즐겨찾기 보스만 알립니다.</p>
+      <div class="ctrls"><span class="lbl">화면 알림</span><span class="lbl">깜빡임</span>${seg('bt-flash', BCFG.flash ? '1' : '0', [['1', '켜기'], ['0', '끄기']])}<span class="lbl">가운데 팝업</span>${seg('bt-pop', BCFG.pop ? '1' : '0', [['1', '켜기'], ['0', '끄기']])}
+      <span class="lbl">알림 시점</span>${[10, 5, 1].map(n => `<label class="bthk"><input type="checkbox" data-ch="bt-step" value="${n}" ${(BCFG.steps || []).includes(n) ? 'checked' : ''}> ${n}분 전</label>`).join('')}
+      <button class="btchip" data-act="bt-scrtest">시험해 보기</button></div>
+      <p class="hint2">이 사이트를 열어 두면(다른 메뉴를 보고 있어도) 젠 10 · 5 · 1분 전에 화면을 깜빡이고 가운데에 알림 창을 띄웁니다. 위 '젠 알림'(브라우저 알림)과 따로 켜고 끕니다.</p>`)
     + (() => { const sh = btShares(); return sec('ratio', true, '분배 비율', `요일보스 ${sh.pw}% · 그 외 ${sh.po}% · 썰자 · 기타 ${sh.pd}%(직접 입력) · 금고 ${esc(bset('vault', 0))}%`, `${lockNote}
       <p class="hint2">판매 합계(금고를 뗀 뒤)의 아래 % 만큼을 요일보스 참여 몫과 그 외 보스 참여 몫으로 정하고, 각 몫은 사람마다 참여 횟수에 비례해 나눕니다. 남는 % 는 썰자 · 기타 몫으로, [다이아 분배]에서 사람마다 직접 입력합니다(쓰지 않은 만큼은 잔여로 이월).</p>
       <div class="ctrls"><span class="lbl">요일보스 참여</span><input data-ch="bt-sh" data-k="shWk" inputmode="numeric" value="${sh.wk}" style="width:60px;text-align:right"${dis}>
@@ -3698,6 +3756,10 @@ async function btAct(act, b){
     }
     case 'bt-sdisc': BCFG.sync = 'local'; BS.saveCfg(BCFG); btConnect(); toast('이 기기에만 저장합니다 (기록은 그대로 남습니다)'); await redo(); break;
     case 'bt-notify': BCFG.notify = v === '1'; BS.saveCfg(BCFG); if(BCFG.notify && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); await redo(); break;
+    case 'bt-flash': BCFG.flash = v === '1'; BS.saveCfg(BCFG); await redo(); break;
+    case 'bt-pop': BCFG.pop = v === '1'; BS.saveCfg(BCFG); await redo(); break;
+    case 'bt-popok': BT_POP.clear(); btPopDraw(Date.now()); break;
+    case 'bt-scrtest': { const now = Date.now(), b0 = BTD.boss.find(x => btTags().get(x.id)) || BTD.boss[0]; BT_POP.set('test', {b: b0, at: now + 5 * 60e3, step: 5}); btFlash(); btPopDraw(now); if(BCFG.sound) btBeep(); break; }
     case 'bt-sound': BCFG.sound = v === '1'; BS.saveCfg(BCFG); if(BCFG.sound) btBeep(); await redo(); break;
     case 'bt-unlock': if(btPinHash($('#btPinIn').value.trim()) === btPin()){ try{ sessionStorage.setItem('l9bossadm', '1'); }catch(e){} await redo(); } else toast('PIN 이 맞지 않습니다'); break;
     case 'bt-lockadm': try{ sessionStorage.removeItem('l9bossadm'); }catch(e){} await redo(); break;
@@ -3747,6 +3809,7 @@ function btChange(e){
     case 'bt-hide': if(adm) bsetSave('hide_' + t.dataset.id, t.checked ? 1 : 0); break;
     case 'bt-sh': { if(!adm) break; const n = Math.min(100, Math.max(0, Math.round(Number(String(val).replace(/[%\s]/g, '')) || 0))); bsetSave(t.dataset.k, n); render(); break; }
     case 'bt-ratio': case 'bt-vault': { if(!adm) break; const n = Math.min(100, Math.max(0, Math.round(Number(String(val).replace(/[%\s]/g, '')) || 0))); bsetSave(ch === 'bt-ratio' ? 'ratio' : 'vault', n); t.value = n; BTDIRTY = true; break; }
+    case 'bt-step': BCFG.steps = [...document.querySelectorAll('[data-ch="bt-step"]:checked')].map(i => Number(i.value)); BS.saveCfg(BCFG); break;
     case 'bt-pre': BCFG.pre = Number(val) || 5; BS.saveCfg(BCFG); break;
   }
 }
