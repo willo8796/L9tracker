@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.12';
+const VERSION = '1.9.13';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2432,6 +2432,7 @@ const BT_EXCLUDE = new Set([3001, 3002, 3003]);
 async function btLoad(){
   if(BTD.p) return BTD.p;
   BTD.p = (async () => {
+    await btGuildFix();
     try{
       const j = await getJSON('boss/bosses.json');
       if(!j || j.v !== 1 || !Array.isArray(j.bosses)) throw new Error('보스 데이터 형식이 맞지 않습니다');
@@ -2441,6 +2442,21 @@ async function btLoad(){
     BTD.ready = true;
   })();
   return BTD.p;
+}
+/* v1.9.13 길드 고정: 사이트에 boss/guild.json {code, fb} 이 있으면 길드원은 아무것도 입력하지 않아도 그 길드로 자동 연결.
+   (Firebase 웹 설정값은 원래 공개용 — 판매 · 정산은 운영진 계정 + 보안 규칙으로 막힘.) 내 PC 시험 주소(localhost)에서는 ?btfix=1 일 때만 */
+let BT_FIX = null;
+async function btGuildFix(){
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.protocol === 'file:';
+  if(local && !/btfix=1/.test(location.search)) return;
+  try{
+    const r = await fetch('boss/guild.json', {cache: 'no-store'}); if(!r.ok) return;
+    const j = await r.json(); if(!j || typeof j.code !== 'string' || !/^[A-Za-z0-9_-]{4,40}$/.test(j.code) || !j.fb) return;
+    const fb = typeof j.fb === 'string' ? j.fb : JSON.stringify(j.fb);
+    BS.parseFbConfig(fb);                                   // 형식 확인 (틀리면 예외 → 고정 안 함)
+    BT_FIX = {code: j.code, fb};
+    if(BCFG.sync !== 'firebase' || BCFG.code !== j.code || BCFG.fb !== fb){ BCFG.sync = 'firebase'; BCFG.code = j.code; BCFG.fb = fb; BS.saveCfg(BCFG); if(BSTORE) btConnect(); }
+  }catch(e){}
 }
 function btStoreInit(){
   if(BSTORE) return BSTORE;
@@ -3320,8 +3336,8 @@ function btSetTab(){
       <p class="hint2">일반 보스는 리젠 간격(분)을 입력하면 게임 데이터 값 대신 씁니다 (비우면 기본값). 숨긴 보스는 타이머 목록에서 빠집니다.</p>
       ${bl.length ? `<div class="tbl" style="margin:0"><table class="rk drt btbs"><tr><th class="l">보스</th><th>종류</th><th>리젠 간격 · 일정</th><th>숨기기</th></tr>${boss}</table></div>` : '<div class="empty">맞는 보스가 없습니다</div>'}`)
     + sec('sync', s.mode === 'local' || s.state !== 'online', '길드 공유 (동기화)', esc(btSyncLabel()), `
-      <div class="ctrls"><span class="lbl">저장 방식</span>${seg('bt-sync', BCFG.sync, syncOpts)}<span class="btb s-${s.state === 'online' ? 'present' : s.state === 'offline' ? 'late' : 'none'}">${esc(btSyncLabel())}</span></div>
-      ${BCFG.sync === 'local' ? '<p class="hint2">지금은 이 브라우저에만 기록합니다. 길드원과 같이 쓰려면 [Firebase 공유]를 고르세요 (설정 방법: 프로그램 폴더의 보스타이머_Firebase설정).</p>' : `<div class="btcfg">
+      <div class="ctrls">${BT_FIX ? '<span class="lbl">연결 상태</span>' : `<span class="lbl">저장 방식</span>${seg('bt-sync', BCFG.sync, syncOpts)}`}<span class="btb s-${s.state === 'online' ? 'present' : s.state === 'offline' ? 'late' : 'none'}">${esc(btSyncLabel())}</span></div>
+      ${BT_FIX ? `<p class="hint2"><b>이 사이트는 길드 코드 ${esc(BT_FIX.code)} 에 자동으로 연결됩니다.</b> 길드원은 따로 입력할 것이 없습니다. (길드 코드 · 연결 정보는 사이트의 boss/guild.json 에서 정합니다)</p>` : BCFG.sync === 'local' ? '<p class="hint2">지금은 이 브라우저에만 기록합니다. 길드원과 같이 쓰려면 [Firebase 공유]를 고르세요 (설정 방법: 프로그램 폴더의 보스타이머_Firebase설정).</p>' : `<div class="btcfg">
       <div class="f"><label>길드 코드 (4~40자 영문 · 숫자 · - _) — 길드원이 같은 코드를 입력하면 같은 기록을 봅니다</label><input id="btCode" value="${esc(BCFG.code)}" maxlength="40" autocomplete="off"></div>
       <div class="f"><label>Firebase 설정값 (콘솔의 firebaseConfig 를 그대로 붙여넣기)</label><textarea class="memo" id="btFb" rows="4" spellcheck="false" placeholder='{ "apiKey": "...", "databaseURL": "https://...firebasedatabase.app", ... }'>${esc(BCFG.fb)}</textarea></div>
       <div class="btpbar"><button class="btn pri" data-act="bt-sconn">저장하고 연결</button><button class="btn" data-act="bt-sdisc">연결 끊기</button></div>
