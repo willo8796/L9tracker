@@ -1963,3 +1963,8 @@ dialog.shv::backdrop{background:rgba(0,0,0,.8)}
   .btr .btr-a .bt-ns{display:block}
   .btr .btr-a .btn{width:100%}
 }
+/* v1.9.12 버튼 4칸: 컷 · 등록 · 전리품 · 미확인 */
+.btrh .ah,.btr-a{grid-template-columns:44px 52px 62px 62px}
+.btr,.btrh{grid-template-columns:30px 40px minmax(170px,1.3fr) minmax(170px,1fr) 86px 190px 244px}
+@media (max-width:1250px){ .btr,.btrh{grid-template-columns:28px 40px minmax(140px,1fr) 80px 170px 244px} }
+@media (max-width:640px){ .btr .btr-a{grid-template-columns:repeat(4,minmax(0,1fr))} .btr{grid-template-columns:36px minmax(0,1fr) auto} }

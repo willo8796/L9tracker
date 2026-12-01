@@ -238,9 +238,9 @@ function parseQuickLine(line, bosses, now){
   const raw = String(line || '').trim(); if(!raw) return null;
   let tok = raw.split(/\s+/), kind = null;
   const last = tok[tok.length - 1];
-  if(/^(ㅋ+|컷)$/.test(last)) kind = 'cut'; else if(/^(ㅁ|멍)$/.test(last)) kind = 'miss'; else if(/^(\?|미확인|ㅁㅎㅇ)$/.test(last)) kind = 'unk';
+  if(/^(ㅋ+|컷)$/.test(last)) kind = 'cut'; else if(/^(\?|미확인|ㅁㅎㅇ|ㅁ|멍)$/.test(last)) kind = 'unk';   // v1.9.12 멍 = 미확인
   else if(tok.length > 1 && /(ㅋ|컷)$/.test(last) && !/^(ㅋ|컷)$/.test(last)){ kind = 'cut'; tok[tok.length - 1] = last.replace(/(ㅋ|컷)$/, ''); }
-  if(!kind) return {ok: false, raw, err: '끝에 ㅋ(컷) · ㅁ(멍) · ?(미확인)이 없습니다'};
+  if(!kind) return {ok: false, raw, err: '끝에 ㅋ(컷) · ?(미확인)이 없습니다'};
   if(/^(ㅋ+|컷|ㅁ|멍|\?|미확인|ㅁㅎㅇ)$/.test(last)) tok.pop();
   let t = now, hasTime = false;
   if(tok.length && /^(\d{4}|\d{1,2}:\d{2})$/.test(tok[0])){

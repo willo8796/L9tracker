@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.11';
+const VERSION = '1.9.12';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2572,9 +2572,9 @@ function btQRewrite(line, boss){
 function btQPreview(){
   const el = $('#btQp'); if(!el) return;
   const lines = String(BTS.qc).split(/\r?\n/).filter(l => l.trim()), now = Date.now(), res = btQParse(BTS.qc, now);
-  const head = res.dc >= 0 ? `<div class="dc">디스코드 대화로 읽음 · 컷/멍 ${res.length}줄${res.dc ? ` · 다른 대화 ${res.dc}줄은 건너뜀` : ''} · 글 올린 시각으로 기록</div>` : '';
+  const head = res.dc >= 0 ? `<div class="dc">디스코드 대화로 읽음 · 컷 · 미확인 ${res.length}줄${res.dc ? ` · 다른 대화 ${res.dc}줄은 건너뜀` : ''} · 글 올린 시각으로 기록</div>` : '';
   el.innerHTML = head + res.map((r, i) => r.ok
-    ? `<div class="ok"><b>${esc(r.boss.name)}</b> ${r.kind === 'miss' ? '멍' : r.kind === 'unk' ? '미확인' : '컷'} <span class="sub">${r.hasTime || r.kind === 'miss' ? BX.fmtAt(r.t) : '지금'}</span></div>`
+    ? `<div class="ok"><b>${esc(r.boss.name)}</b> ${r.kind === 'miss' || r.kind === 'unk' ? '미확인' : '컷'} <span class="sub">${r.hasTime || r.kind === 'miss' ? BX.fmtAt(r.t) : '지금'}</span></div>`
     : `<div class="bad">${esc(r.raw)} <span class="sub">${esc(r.err)}</span>${(r.cand || []).map(c => `<button type="button" class="mini-btn" data-act="bt-qpick" data-i="${i}" data-v="${c.id}">${esc(c.name)}</button>`).join('')}</div>`).join('') || '';
   el._lines = lines;
 }
@@ -2605,9 +2605,9 @@ function btOpenCut(bossId, key, presetT){
   const mem = btMembers(), t = ex ? ex.t : (presetT || now), sel = new Set(ex ? ex.part : []);
   const kind = ex ? ex.kind : 'cut', resp = b && b.type === 'time' ? btResp(b) : 0;
   BDLG = {b: bossId, key, kind, resp, add: [], rm: new Set()};
-  $('#bTitle').innerHTML = `${esc(btNm(b))} <small>${ex ? (kind === 'miss' ? '멍 기록 고치기' : kind === 'unk' ? '미확인 기록 고치기' : '처치 기록 고치기') : '처치 등록'}</small>`;
+  $('#bTitle').innerHTML = `${esc(btNm(b))} <small>${ex ? (kind === 'miss' || kind === 'unk' ? '미확인 기록 고치기' : '처치 기록 고치기') : '처치 등록'}</small>`;
   $('#bBody').innerHTML = `
-    <div class="cstep"><div class="csh"><i>1</i><b>${kind === 'miss' ? '놓친 젠 시각' : kind === 'unk' ? '미확인 표시한 시각' : '처치 시각'}</b><span class="sub">실제로 잡은 시각으로 바꿀 수 있습니다</span></div>
+    <div class="cstep"><div class="csh"><i>1</i><b>${kind === 'miss' || kind === 'unk' ? '미확인 표시한 시각' : '처치 시각'}</b><span class="sub">실제로 잡은 시각으로 바꿀 수 있습니다</span></div>
       <div class="ctxt"><input id="btTx" data-in="bt-tx" autocomplete="off" placeholder="시간 직접 입력 — 예: 0049 · 00:49 · 어제 2350 · 12/01 2130" aria-label="시간 직접 입력"><span id="btTxM" class="sub">글자로 쓰거나, 아래 날짜 · 시각 칸을 눌러 고르세요</span></div>
       <div class="ctime"><input type="date" id="btTd" data-ch="bt-ct" value="${BX.ymd(t)}" aria-label="날짜"><input type="time" id="btTt" data-ch="bt-ct" value="${BX.hmStr(t)}" step="60" aria-label="시각">
         <div class="cadj"><button type="button" class="btchip" data-act="bt-tadj" data-v="now">지금</button>${[-1, -5, -10, -30].map(m => `<button type="button" class="btchip" data-act="bt-tadj" data-v="${m}">${m}분</button>`).join('')}<button type="button" class="btchip" data-act="bt-tadj" data-v="1">+1분</button></div></div>
@@ -2657,7 +2657,7 @@ function btCutSave(){
   BSTORE.set('cuts', nk, {b, t, kind, part});
   const add = BDLG.add || [], rm = [...(BDLG.rm || [])];
   for(const id of rm) btShotDel(id);
-  $('#dlgB').close(); toast(`${btNm(BTD.by.get(b))} ${BX.fmtAt(t)} ${kind === 'miss' ? '멍' : '처치'} 기록${kind === 'miss' ? '' : ` · 참여 ${part.length}명`}${add.length ? ` · 사진 ${add.length}장 올리는 중` : ''}`); render();
+  $('#dlgB').close(); toast(`${btNm(BTD.by.get(b))} ${BX.fmtAt(t)} ${kind === 'miss' || kind === 'unk' ? '미확인' : '처치'} 기록${kind === 'miss' || kind === 'unk' ? '' : ` · 참여 ${part.length}명`}${add.length ? ` · 사진 ${add.length}장 올리는 중` : ''}`); render();
   if(add.length && kind === 'cut') btShotSave(nk, add);
 }
 
@@ -2806,9 +2806,9 @@ function btWhen(r){
 }
 function btActs(r, small){
   const b = r.b, miss = btMissBase(r) !== null && b.type !== 'week', open = BTS.open === String(b.id), wk = b.type === 'week';
-  const gap = small ? '<span class="bt-ns" aria-hidden="true"></span>' : '';   // 목록 보기: 요일보스는 [멍] · [미확인] 자리를 비워 두어 버튼 줄을 맞춤
-  return `<button class="btn pri" data-act="bt-cutnow" data-v="${b.id}" title="지금 시각으로 바로 처치 기록">컷</button>${wk ? gap + gap : `<button class="btn" data-act="bt-miss" data-v="${b.id}"${miss ? ' title="놓침 — 다음 젠으로 넘김"' : ' disabled title="젠 시각이 지난 뒤에 쓸 수 있습니다"'}>멍</button><button class="btn${r.st.state === 'unk' ? ' on' : ''}" data-act="bt-unk" data-v="${b.id}" title="젠 시각을 모를 때 — 다음에 잡으면 [컷]">미확인</button>`}<button class="btn" data-act="bt-edit" data-v="${b.id}" title="처치 시각 · 참여자 · 증빙 사진 등록 (지난 기록 고치기 포함)">등록</button>
-    ${b.mon || b.rew.length ? `<button class="btn${open ? ' on' : ''}" data-act="bt-loot" data-v="${b.id}">${small ? (open ? '접기' : '전리품') : (open ? '전리품 접기' : '전리품')}</button>` : gap}`;
+  // v1.9.12: [멍] 없앰(= 미확인), 순서 컷 · 등록 · 전리품 · 미확인 — 요일보스는 맨 끝 [미확인] 자리만 비어 가운데 빈칸이 안 생김
+  const gap = small ? '<span class="bt-ns" aria-hidden="true"></span>' : '';
+  return `<button class="btn pri" data-act="bt-cutnow" data-v="${b.id}" title="지금 시각으로 바로 처치 기록">컷</button><button class="btn" data-act="bt-edit" data-v="${b.id}" title="처치 시각 · 참여자 · 증빙 사진 등록 (지난 기록 고치기 포함)">등록</button>${b.mon || b.rew.length ? `<button class="btn${open ? ' on' : ''}" data-act="bt-loot" data-v="${b.id}">${small ? (open ? '접기' : '전리품') : (open ? '전리품 접기' : '전리품')}</button>` : gap}${wk ? gap : `<button class="btn${r.st.state === 'unk' ? ' on' : ''}" data-act="bt-unk" data-v="${b.id}" title="놓쳤거나 젠 시각을 모를 때 — 다음에 잡으면 [컷]">미확인</button>`}`;
 }
 function btCard(r, now){
   const {b, st, resp} = r, fav = btFav(b.id);
@@ -2823,7 +2823,7 @@ function btCard(r, now){
     ${BTS.open === String(b.id) ? `<div class="btc-l" id="btLoot${b.id}">전리품을 불러오는 중<span class="blink">_</span></div>` : ''}</div>`;
 }
 // 목록 보기 열 이름 (v1.9.11): 줄마다 같은 칸에 같은 정보
-function btRowHead(){ return `<div class="btrh" aria-hidden="true"><span></span><span></span><span>보스 · 레벨 · 지역</span><span>젠 방식 · 마지막 컷</span><span>상태</span><span>다음 젠까지 · 젠 시각</span><span class="ah"><i>컷</i><i>멍</i><i>미확인</i><i>등록</i><i>전리품</i></span></div>`; }
+function btRowHead(){ return `<div class="btrh" aria-hidden="true"><span></span><span></span><span>보스 · 레벨 · 지역</span><span>젠 방식 · 마지막 컷</span><span>상태</span><span>다음 젠까지 · 젠 시각</span><span class="ah"><i>컷</i><i>등록</i><i>전리품</i><i>미확인</i></span></div>`; }
 function btRow(r, now){
   const {b, st, resp} = r, fav = btFav(b.id), bk = btBucket(st, now), open = BTS.open === String(b.id);
   const at = st.state === 'late' ? `지난 젠 ${BX.fmtAt(st.at)}` : isFinite(st.at) ? BX.fmtAt(st.at) : '';
@@ -2856,14 +2856,14 @@ function btSortRows(rows){
 }
 function btFilter(rows, now){ return btSortRows(btBase(rows).filter(r => btInSt(r, BTF.st, now))); }
 const btFiltered = () => BTF.st !== 'all' || BTF.ty !== 'all' || BTF.lv || BTF.fav || String(BTS.q).trim();
-const BT_GRP = [['now', '지금 등장 중'], ['soon', '1시간 이내'], ['late', '지남 — 컷 또는 멍으로 정리'], ['today', '오늘'], ['wait', '내일 이후'], ['none', '기록 없음 · 미확인 — 잡으면 [컷]']];
+const BT_GRP = [['now', '지금 등장 중'], ['soon', '1시간 이내'], ['late', '지남 — 컷 또는 미확인으로 정리'], ['today', '오늘'], ['wait', '내일 이후'], ['none', '기록 없음 · 미확인 — 잡으면 [컷]']];
 const btCol = k => BTF.col.split(',').includes(k);
 function btTimer(now){
   const all = btRows(now), base = btBase(all.slice()), rows = btSortRows(base.filter(r => btInSt(r, BTF.st, now)));
   BTSIG = all.map(r => r.b.id + btBucket(r.st, now) + r.st.state).join();
   const cnt = k => base.filter(r => btInSt(r, k, now)).length;
   const next = all.filter(r => (r.st.state === 'wait' || r.st.state === 'soon') && isFinite(r.st.at)).sort((a, b) => a.st.at - b.st.at)[0];
-  const quick = `<div class="btq"><div class="btq-r"><textarea id="btQ" data-in="bt-qc" rows="1" spellcheck="false" aria-label="빠른 컷" placeholder="빠른 입력 — ㅂㅇ ㅋ(컷) · 0049 ㄹㄹㅂ ㅋ(그 시각) · ㅂㅇ ㅁ(멍) · ㅂㅇ ?(미확인) · 디스코드 대화를 통째로 붙여넣어도 됨   Enter 실행">${esc(BTS.qc)}</textarea>
+  const quick = `<div class="btq"><div class="btq-r"><textarea id="btQ" data-in="bt-qc" rows="1" spellcheck="false" aria-label="빠른 컷" placeholder="빠른 입력 — ㅂㅇ ㅋ(컷) · 0049 ㄹㄹㅂ ㅋ(그 시각) · ㅂㅇ ?(미확인, ㅁ도 됨) · 디스코드 대화를 통째로 붙여넣어도 됨   Enter 실행">${esc(BTS.qc)}</textarea>
       <button class="btn pri" data-act="bt-qrun">기록</button></div><div class="btqp" id="btQp"></div></div>`;
   const tiles = `<div class="btsum">${next ? `<div class="btnx"><span class="lb">다음 젠</span><b>${esc(next.b.name)}</b><span class="r" data-bt-at="${next.b.id}">${btRemain(next.st, now)}</span><span class="sub">${BX.hmStr(next.st.at)}${next.b.map ? ' · ' + esc(next.b.map) : ''}</span></div>` : ''}
     <div class="btst">${BT_STF.map(([k, l]) => { const n = cnt(k); return `<button class="btt k-${k}${BTF.st === k ? ' on' : ''}${n ? '' : ' z'}" data-act="bt-st" data-v="${k}"><b>${nf(n)}</b><span>${l}</span></button>`; }).join('')}</div></div>`;
@@ -2927,12 +2927,12 @@ function btDayText(day, now){
   const items = btTimerItems(day, now), dm = BX.ymdMs(day), dow = BX.DOW[new Date(dm + 9 * 3600e3).getUTCDay()], today = BX.ymd(now);
   const where = b => b.map ? ` (${b.map})` : '';
   const up = items.filter(x => !x.c && x.kind !== 'nolog' && (x.t > now || x.kind === 'due'));
-  const done = items.filter(x => x.c && x.kind === 'cut'), miss = items.filter(x => x.c && x.kind === 'miss'), nolog = items.filter(x => x.kind === 'nolog');
+  const done = items.filter(x => x.c && x.kind === 'cut'), miss = items.filter(x => x.c && (x.kind === 'miss' || x.kind === 'unk')), nolog = items.filter(x => x.kind === 'nolog');
   const L = [`[로드나인 보스 시간표] ${BX.mdStr(dm)}(${dow})${day === today ? ` · ${BX.hmStr(now)} 기준` : ''}`];
   if(up.length){ L.push('', day > today ? '▶ 예정' : '▶ 앞으로');
     for(const x of up) L.push(`${BX.hmStr(x.t)} ${x.b.name}${where(x.b)}${x.kind === 'pred' ? ' · 예상' : x.kind === 'due' ? ` · ${BT_ST[x.st.state]}` : ''}`); }
   if(done.length){ L.push('', `✔ 처치 ${done.length}건`); L.push(done.map(x => `${BX.hmStr(x.t)} ${x.b.name}`).join(' / ')); }
-  if(miss.length) L.push('', `✖ 멍 ${miss.length}건: ` + miss.map(x => `${BX.hmStr(x.t)} ${x.b.name}`).join(' / '));
+  if(miss.length) L.push('', `? 미확인 ${miss.length}건: ` + miss.map(x => `${BX.hmStr(x.t)} ${x.b.name}`).join(' / '));
   if(nolog.length) L.push('', `? 기록 없음 ${nolog.length}건: ` + nolog.map(x => `${BX.hmStr(x.t)} ${x.b.name}`).join(' / '));
   if(L.length === 1) L.push('예정된 젠도 기록도 없습니다');
   if(day >= today) L.push('', '※ 예상 = 일반 · 공허 보스의 마지막 컷 + 리젠 간격으로 계산 (컷이 늦으면 바뀜)');
@@ -2950,14 +2950,14 @@ function btTimerDay(now){
     <button class="btchip on" data-act="bt-tcopy" title="이 날 시간표를 글로 복사 — 카톡 · 디스코드에 붙여넣기">시간표 복사 (카톡 · 디스코드)</button><span class="sp"></span><span class="dstat">처치 <b>${n('cut')}</b> · 멍 <b>${n('miss')}</b>${n('unk') ? ` · 미확인 <b>${n('unk')}</b>` : ''} · ${day < today ? `기록 없음 <b class="${n('nolog') ? 'w' : 'ok'}">${n('nolog')}</b>` : `예정 <b>${n('plan') + n('pred') + n('due')}</b>`}</span></div>
     <div class="ctrls btf"><input class="q" data-in="bt-q" value="${esc(BTS.q)}" placeholder="보스 이름 · 초성 · 지역" style="width:190px">${seg('bt-tdf', BTS.tdf, [['all', `전체 ${all.length}`], ['rec', `기록 ${nRec}`], ['plan', `예정 · 기록 없음 ${all.length - nRec}`]])}
       <span class="sp"></span><span class="sub">예상 젠은 마지막 컷 + 리젠 간격으로 계산 · 지난 날은 기록과 요일보스 일정만</span></div>`;
-  const B = {cut: ['present', '처치'], miss: ['late', '멍'], unk: ['none', '미확인'], plan: ['wait', '예정'], pred: ['wait', '예상'], nolog: ['none', '기록 없음']};
+  const B = {cut: ['present', '처치'], miss: ['none', '미확인'], unk: ['none', '미확인'], plan: ['wait', '예정'], pred: ['wait', '예상'], nolog: ['none', '기록 없음']};
   let nowDone = day !== today;
   const row = x => {
     const b = x.b, c = x.c, nsh = c ? cnt.get(c.k) || 0 : 0;
     const [cls, lb] = x.kind === 'due' ? [x.st.state, BT_ST[x.st.state]] : B[x.kind];
     let line = '';
     if(!nowDone && x.t > now){ nowDone = true; line = `<div class="tdnow"><span>지금 ${BX.hmStr(now)}</span></div>`; }
-    const info = c ? (x.kind === 'cut' ? `참여 <b>${c.part.length}</b>명${nsh ? ` · 사진 <b>${nsh}</b>장` : ' · 사진 없음'}${x.slot ? ` · 젠 ${BX.hmStr(x.slot)}` : ''}` : x.kind === 'miss' ? '놓침 — 다음 젠으로 넘김' : '젠 시각 모름 표시')
+    const info = c ? (x.kind === 'cut' ? `참여 <b>${c.part.length}</b>명${nsh ? ` · 사진 <b>${nsh}</b>장` : ' · 사진 없음'}${x.slot ? ` · 젠 ${BX.hmStr(x.slot)}` : ''}` : '젠 시각 모름 · 놓침 표시')
       : x.kind === 'nolog' ? '이 날 처치 기록이 없습니다' : x.t > now ? `${BX.fmtDur(x.t - now)} 남음` : x.kind === 'due' ? `젠 ${BX.fmtDur(now - x.t)} 지남` : '';
     const act = c ? `<button class="btn" data-act="bt-cedit" data-k="${esc(c.k)}">수정</button>${x.kind === 'cut' ? `<button class="btn" data-act="bt-shgo" data-c="${esc(c.k)}" title="참여도 › 일자별에서 체크">참여</button>` : '<span class="bt-ns"></span>'}<button class="btn del" data-act="bt-kdel" data-c="${esc(c.k)}" title="이 기록 삭제 (참여 · 사진 포함)"${btRO(c.t) ? ' disabled' : ''}>삭제</button>`
       : x.t <= now ? `<button class="btn pri" data-act="bt-tslot" data-v="${b.id}" data-t="${x.t}" title="이 젠을 처치한 기록 등록">등록</button><span class="bt-ns"></span><span class="bt-ns"></span>` : '';
@@ -3384,7 +3384,7 @@ async function btAct(act, b){
     case 'bt-pk': BTS.pk = v; saveBTS(); await redo(); break;
     case 'bt-p0': BTS.p0 = BTS.p0 ? 0 : 1; await redo(); break;
     case 'bt-kdel': { const c = bd().cuts[b.dataset.c]; if(!c || c.del) break; if(btRO(c.t)){ toast('정산 확정된 기간입니다'); break; }
-      { const nsh = btShotsOf(b.dataset.c), what = c.kind === 'miss' ? '멍' : c.kind === 'unk' ? '미확인' : '처치'; if(confirm(`${btNm(BTD.by.get(c.b))} ${BX.fmtAt(c.t)} ${what} 기록을 삭제할까요?${c.kind === 'cut' ? `\n참여 체크${nsh.length ? ` · 증빙 사진 ${nsh.length}장` : ''}도 함께 지워집니다.` : ''}`)){ btCutDelete(b.dataset.c); toast('삭제했습니다'); await redo(); } } break; }
+      { const nsh = btShotsOf(b.dataset.c), what = c.kind === 'miss' || c.kind === 'unk' ? '미확인' : '처치'; if(confirm(`${btNm(BTD.by.get(c.b))} ${BX.fmtAt(c.t)} ${what} 기록을 삭제할까요?${c.kind === 'cut' ? `\n참여 체크${nsh.length ? ` · 증빙 사진 ${nsh.length}장` : ''}도 함께 지워집니다.` : ''}`)){ btCutDelete(b.dataset.c); toast('삭제했습니다'); await redo(); } } break; }
     case 'bt-kselm': BTS.kselm = !BTS.kselm; BTKSEL.clear(); await redo(); break;
     case 'bt-kselall': { const cs = btDayCuts().filter(c => !btRO(c.t)); if(cs.every(c => BTKSEL.has(c.k))) BTKSEL.clear(); else cs.forEach(c => BTKSEL.add(c.k)); await redo(); break; }
     case 'bt-kseldel': {
