@@ -53,12 +53,13 @@ function weekOcc(sched, now){
   }
   return out.sort((a, b) => a.start - b.start);
 }
-function weekState(sched, now, soon = SOON){
+function weekState(sched, now, soon = SOON, rec = null){
   const occ = weekOcc(sched, now);
   if(!occ.length) return {state: 'none', at: Infinity};
   const act = occ.find(o => o.start <= now && now < o.end);
   const last = [...occ].reverse().find(o => o.start <= now) || null;
-  if(act) return {state: 'present', at: act.start, end: act.end, last};
+  // v1.9.26 등장 중인 회차에 컷 · 미확인 기록이 있으면(시작 5분 전부터) 그 회차는 끝난 것 → 다음 일정으로
+  if(act && !(rec && rec.t >= act.start - 5 * MIN)) return {state: 'present', at: act.start, end: act.end, last};
   const nx = occ.find(o => o.start > now);
   return {state: nx.start - now <= soon * MIN ? 'soon' : 'wait', at: nx.start, end: nx.end, last};
 }
@@ -92,7 +93,7 @@ function lastRec(list, cutOnly){
   return r;
 }
 function bossStatus(boss, cuts, parentCuts, resp, now, soon = SOON){
-  if(boss.type === 'week') return Object.assign({type: 'week'}, weekState(boss.sched, now, soon));
+  if(boss.type === 'week') return Object.assign({type: 'week'}, weekState(boss.sched, now, soon, lastRec(cuts, false)));
   if(boss.type === 'chain'){
     const a = boss.after || {};
     return Object.assign({type: 'chain'}, chainState(lastRec(parentCuts, true), lastRec(cuts, false), a.delay, a.window, now, soon));
