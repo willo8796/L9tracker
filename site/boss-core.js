@@ -233,6 +233,13 @@ function matchBoss(q, bosses){
     if(r < br){ br = r; best = []; }
     if(r === br && r < 9) best.push(b);
   }
+  // v1.9.24 못 찾으면: 입력 안에 보스 이름이 통째로 들어 있는지 ('남작슈라이어' → 슈라이어, 'ㄴㅈㅅㄹㅇㅇ' → 슈라이어)
+  if(!best.length && q.length >= 2){
+    for(const b of bosses){ const nm = noSp(b.name), cn = chosung(b.name); if((nm.length >= 2 && q.includes(nm)) || (jamo && cn.length >= 2 && q.includes(cn))) best.push(b); }
+    if(!best.length) for(const b of bosses){ const al = noSp(b.alias); if(al && al.length >= 2 && q.includes(al)) best.push(b); }   // 줄임말은 이름 전체가 안 맞을 때만
+    // 두 개 이상 들어 있으면(한 줄에 보스 둘) 후보로 보여 주고 고르게 함
+    if(best.length) br = 6;
+  }
   return {best, rank: br};
 }
 /* 한 줄 해석. 반환 {ok, boss, t, kind} | {ok:false, err, cand?} */
