@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.21';
+const VERSION = '1.9.22';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2807,6 +2807,7 @@ async function btShotFiles(ck, files){
   if(items.length){ toast(`사진 ${items.length}장 올리는 중…`); await btShotSave(ck, items); }
 }
 const BTKSEL = new Set();   // 참여도 일자별: 선택 삭제할 처치 키
+const BTKMEM = new Set();   // v1.9.22 여러 처치에 한 번에 넣을 참여자
 // 처치 기록 지우기: 같은 키의 판매 · 증빙 사진도 함께 (v1.9.11)
 function btCutDelete(k){ const sh = btShotsOf(k); BSTORE.del('cuts', k); if(btSale(k)) BSTORE.del('sales', k); sh.forEach(x => btShotDel(x.id)); if(BTS.dk === k) BTS.dk = ''; }
 function btShotDel(id){ BSTORE.del('shots', id); BTIMG.delete(id + 't'); BSTORE.imgDel(id); }
@@ -3296,21 +3297,30 @@ function btDayTab(){
         <button class="btchip" data-act="bt-ksel" data-c="${esc((cuts[si + 1] || {}).k || '')}"${si < cuts.length - 1 ? '' : ' disabled'} aria-label="다음 처치">다음 ›</button>
         ${nextTodo && nextTodo.k !== sel.k ? `<button class="btchip on nx" data-act="bt-ksel" data-c="${esc(nextTodo.k)}">다음 미체크 ›</button>` : ''}</div>
       <div class="dkq"><span class="lbl">한 번에</span><button class="btchip" data-act="bt-kall" data-c="${esc(sel.k)}"${dis}>모두 참여 <kbd>A</kbd></button><button class="btchip" data-act="bt-klast" data-c="${esc(sel.k)}"${dis}>지난번과 같게 <kbd>L</kbd></button><button class="btchip del" data-act="bt-knone" data-c="${esc(sel.k)}"${dis || (n ? '' : ' disabled')}>모두 해제</button>
-        <span class="sp"></span><button class="btchip${BTS.dauto ? ' on' : ''}" data-act="bt-dautot" aria-pressed="${!!BTS.dauto}" title="켜면 [모두 참여] · [지난번과 같게]를 누른 뒤 다음 처치로 넘어감">자동 다음 처치: <b>${BTS.dauto ? '켜짐' : '꺼짐'}</b></button>${ro ? '<span class="cfb c2">정산 확정 — 운영진만 수정</span>' : ''}</div>
+        <button class="btchip dkselm-m" data-act="bt-kselm">여러 개 선택</button><span class="sp"></span><button class="btchip${BTS.dauto ? ' on' : ''}" data-act="bt-dautot" aria-pressed="${!!BTS.dauto}" title="켜면 [모두 참여] · [지난번과 같게]를 누른 뒤 다음 처치로 넘어감">자동 다음 처치: <b>${BTS.dauto ? '켜짐' : '꺼짐'}</b></button>${ro ? '<span class="cfb c2">정산 확정 — 운영진만 수정</span>' : ''}</div>
       <div class="dkg" role="group" aria-label="참여한 길드원">${mem.map(m => { const on = sel.part.includes(m.id); return `<button class="pchk${on ? ' on' : ''}${q && btNameHit(m.n, q) ? ' hit' : ''}" data-act="bt-pt" data-c="${esc(sel.k)}" data-m="${esc(m.id)}" aria-pressed="${on}" title="${esc(m.n)}"${dis}><i>${on ? '✓' : ''}</i><span>${esc(m.n)}</span></button>`; }).join('')}</div>
       <div class="dksh" data-drop="${esc(sel.k)}"><div class="dkshh"><b>증빙 사진</b><span class="sub">${shs.length}장 · 캡처 후 <kbd>Ctrl</kbd>+<kbd>V</kbd> 로 바로 붙여넣기 · 끌어다 놓기</span></div>
         <div class="shg">${shs.map(x => btThumb(x, !ro, 'cut')).join('')}${!ro && shs.length < BT_SHOT_MAX ? btShAdd('cut', sel.k) : ''}${ro && !shs.length ? '<span class="sub">사진 없음</span>' : ''}</div></div>
       <div class="dkf"><span class="sub">이 처치:</span><button class="btchip" data-act="bt-cedit" data-k="${esc(sel.k)}"${dis}>시각 수정</button><button class="btchip del" data-act="bt-kdel" data-c="${esc(sel.k)}"${dis}>삭제</button>
         <span class="sp"></span><span class="sub keys">키보드: ↑↓ 처치 · A 모두 · L 지난번 · N 다음 미체크</span></div></div>`;
   const sm = !!BTS.kselm, nsel = list.filter(c => BTKSEL.has(c.k)).length;
+  // v1.9.22 선택 모드: 고른 처치 여러 건에 참여자를 한 번에
+  const selCuts = list.filter(c => BTKSEL.has(c.k)), kmm = BTS.kmm === 'set' ? 'set' : 'add', nm0 = mem.filter(m => BTKMEM.has(m.id)).length;
+  const multi = `<div class="dkb dkm"><div class="dkstep">① 왼쪽에서 처치 여러 개 체크 → ② 참여한 이름 누르기 → ③ <b>[선택한 처치에 넣기]</b></div>
+      <div class="dkh"><b class="n">선택한 처치 ${selCuts.length}건</b><span class="sp"></span><span class="cnt">고른 사람 <b>${nm0}</b>/${mem.length}명</span></div>
+      <div class="dkmc">${selCuts.length ? selCuts.map(c => `<span class="cfb c3">${BX.hmStr(c.t)} ${esc(btNm(BTD.by.get(c.b)))}${pn(c) ? ` · ${pn(c)}명` : ''}</span>`).join('') : '<span class="sub">왼쪽 목록에서 처치를 체크하세요</span>'}</div>
+      <div class="dkq"><span class="lbl">한 번에</span><button class="btchip" data-act="bt-kmall">모두 고르기</button><button class="btchip" data-act="bt-kmlast"${selCuts.length ? '' : ' disabled'} title="선택한 첫 처치의 보스를 지난번에 잡은 참여자">지난번과 같게</button><button class="btchip del" data-act="bt-kmnone"${nm0 ? '' : ' disabled'}>모두 해제</button></div>
+      <div class="dkg" role="group" aria-label="넣을 길드원">${mem.map(m => { const on = BTKMEM.has(m.id); return `<button class="pchk${on ? ' on' : ''}${q && btNameHit(m.n, q) ? ' hit' : ''}" data-act="bt-kmt" data-m="${esc(m.id)}" aria-pressed="${on}" title="${esc(m.n)}"><i>${on ? '✓' : ''}</i><span>${esc(m.n)}</span></button>`; }).join('')}</div>
+      <div class="dkf dkmf"><span class="lbl">넣는 방식</span>${seg('bt-kmm', kmm, [['add', '추가 (이미 체크된 사람 유지)'], ['set', '바꾸기 (고른 사람만 남김)']])}
+        <span class="sp"></span><button class="btn pri" data-act="bt-kmapply"${selCuts.length && (nm0 || kmm === 'set') ? '' : ' disabled'}>선택한 처치 ${selCuts.length}건에 넣기</button></div></div>`;
   const rowsSel = !sm ? rowsHtml : list.map(c => { const i = cuts.indexOf(c), on = BTKSEL.has(c.k), ro2 = btRO(c.t);
     return `<label class="dkrs${on ? ' on' : ''}${ro2 ? ' ro' : ''}"><input type="checkbox" data-ch="bt-kck" value="${esc(c.k)}"${on ? ' checked' : ''}${ro2 ? ' disabled title="정산 확정 — 운영진만"' : ''}><span class="no">${i + 1}</span><span class="t">${BX.hmStr(c.t)}</span><span class="nm">${esc(btNm(BTD.by.get(c.b)))}</span><span class="pc">${pn(c) ? `${pn(c)}명` : '0명'}</span></label>`; }).join('');
   const head = sm ? `<div class="dklh sel"><b>선택 ${nsel}건</b><span class="sp"></span><button class="btchip" data-act="bt-kselall">${nsel === list.length && list.length ? '선택 해제' : '전체 선택'}</button><button class="btchip del" data-act="bt-kseldel"${nsel ? '' : ' disabled'}>선택 삭제</button><button class="btchip" data-act="bt-kselm">완료</button></div>`
-    : `<div class="dklh"><b>처치 목록</b><span class="sp"></span><button class="btchip${BTS.du ? ' on' : ''}" data-act="bt-du" aria-pressed="${!!BTS.du}">미체크만 (${todo.length})</button><button class="btchip" data-act="bt-kselm" title="여러 처치를 골라 한 번에 삭제">선택</button></div>`;
+    : `<div class="dklh"><b>처치 목록</b><span class="sp"></span><button class="btchip${BTS.du ? ' on' : ''}" data-act="bt-du" aria-pressed="${!!BTS.du}">미체크만 (${todo.length})</button><button class="btchip" data-act="bt-kselm" title="여러 처치를 골라 한 번에 참여자 넣기 · 삭제">여러 개 선택</button></div>`;
   const left = `<div class="dkl">${head}<div class="dkls" id="btKl">${rowsSel}</div>${sm ? '' : '<button class="btchip dkadd" data-act="bt-dkadd">+ 빠진 처치 추가</button>'}</div>`;
   const strip = `<div class="dks" id="btKs">${list.map(c => { const i = cuts.indexOf(c), k = pn(c); return `<button class="dkc${c.k === sel.k ? ' on' : ''}${k ? '' : ' todo'}" data-act="bt-ksel" data-c="${esc(c.k)}"><span>${i + 1} · ${BX.hmStr(c.t)}</span><b>${esc(btNm(BTD.by.get(c.b)))}</b><small>${k ? '✓' + k : '! 0'}</small></button>`; }).join('')}</div>`;
   return nav + btRank(mem, cnt, cuts.length, `${day.slice(5)}(${dow}) 참여 순위`)
-    + `<div class="dk${sm ? ' selm' : ''}">${left}${strip}${board}</div>` + add;
+    + `<div class="dk${sm ? ' selm' : ''}">${left}${strip}${sm ? multi : board}</div>` + add;
 }
 function btPartTab(){
   const views = `<div class="ctrls btpv"><span class="lbl">보기</span>${seg('bt-pv', BTS.pv, [['day', '일자별 기록 · 체크'], ['week', '기간 표']])}${BTS.pv === 'week' ? seg('bt-pm', BTS.pm, [['boss', '처치별'], ['date', '날짜별 합계']]) : ''}<span class="sp"></span>${btResetBtn('part', BTS.pv === 'week' ? '보고 있는 기간의 참여 체크를 모두 해제' : '고른 날의 참여 체크를 모두 해제')}<button class="btchip del rst" data-act="bt-rst" data-v="partall" title="모든 날짜의 참여 체크를 모두 해제 — 초기화 전 상태는 자동 백업">전체 참여 초기화</button></div>`;
@@ -3566,7 +3576,17 @@ async function btAct(act, b){
     case 'bt-p0': BTS.p0 = BTS.p0 ? 0 : 1; await redo(); break;
     case 'bt-kdel': { const c = bd().cuts[b.dataset.c]; if(!c || c.del) break; if(btRO(c.t)){ toast('정산 확정된 기간입니다'); break; }
       { const nsh = btShotsOf(b.dataset.c), what = c.kind === 'miss' || c.kind === 'unk' ? '미확인' : '처치'; if(confirm(`${btNm(BTD.by.get(c.b))} ${BX.fmtAt(c.t)} ${what} 기록을 삭제할까요?${c.kind === 'cut' ? `\n참여 체크${nsh.length ? ` · 증빙 사진 ${nsh.length}장` : ''}도 함께 지워집니다.` : ''}`)){ btCutDelete(b.dataset.c); toast('삭제했습니다'); await redo(); } } break; }
-    case 'bt-kselm': BTS.kselm = !BTS.kselm; BTKSEL.clear(); await redo(); break;
+    case 'bt-kselm': BTS.kselm = !BTS.kselm; BTKSEL.clear(); BTKMEM.clear(); await redo(); break;
+    case 'bt-kmt': { const m = b.dataset.m; BTKMEM.has(m) ? BTKMEM.delete(m) : BTKMEM.add(m); await redo(); break; }
+    case 'bt-kmall': btMembers().forEach(m => BTKMEM.add(m.id)); await redo(); break;
+    case 'bt-kmnone': BTKMEM.clear(); await redo(); break;
+    case 'bt-kmlast': { const c = btDayCuts().find(x => BTKSEL.has(x.k)); if(!c) break; const lp = btLastPart(c.b, c.k, c.t); if(!lp.length){ toast('불러올 지난 참여자가 없습니다'); break; } BTKMEM.clear(); lp.forEach(m => BTKMEM.add(m)); await redo(); break; }
+    case 'bt-kmapply': {
+      const cs = btDayCuts().filter(c => BTKSEL.has(c.k) && !btRO(c.t)), ids = btMembers().map(m => m.id).filter(id => BTKMEM.has(id)), set = BTS.kmm === 'set'; if(!cs.length) break;
+      if(set){ const lose = cs.reduce((a, c) => a + c.part.filter(x => !BTKMEM.has(x)).length, 0); if(lose && !confirm(`[바꾸기] 고른 ${ids.length}명만 남기고, 처치 ${cs.length}건에서 체크 ${lose}개가 해제됩니다. 계속할까요?`)) break; }
+      for(const c of cs){ const part = set ? ids.slice() : c.part.concat(ids.filter(x => !c.part.includes(x))); BSTORE.set('cuts', c.k, {b: c.b, t: c.t, kind: c.kind, part}); }
+      toast(`처치 ${cs.length}건에 ${ids.length}명을 ${set ? '바꿔' : '추가해'} 넣었습니다`); BTKSEL.clear(); BTKMEM.clear(); BTS.kselm = false; await redo(); break;
+    }
     case 'bt-kselall': { const cs = btDayCuts().filter(c => !btRO(c.t)); if(cs.every(c => BTKSEL.has(c.k))) BTKSEL.clear(); else cs.forEach(c => BTKSEL.add(c.k)); await redo(); break; }
     case 'bt-kseldel': {
       const cs = btDayCuts().filter(c => BTKSEL.has(c.k) && !btRO(c.t)); if(!cs.length) break;
@@ -3590,6 +3610,7 @@ async function btAct(act, b){
     case 'bt-dayg': { const today = BX.ymd(Date.now()); BTS.day = v === '0' ? today : BX.ymd(BX.ymdMs(btDayKey()) + Number(v) * 86400e3 + 3600e3); if(BTS.day > today) BTS.day = today; await redo(); break; }
     case 'bt-ksel': if(b.dataset.c){ BTS.dk = b.dataset.c; await redo(); btDayFocus(); } break;
     case 'bt-du': BTS.du = BTS.du ? 0 : 1; await redo(); break;
+    case 'bt-kmm': BTS.kmm = v === 'set' ? 'set' : 'add'; await redo(); break;
     case 'bt-dautot': BTS.dauto = BTS.dauto ? 0 : 1; await redo(); break;
     case 'bt-drk': { const mob = window.matchMedia('(max-width:640px)').matches, open = BTS.drk === undefined ? !mob : BTS.drk === 1; BTS.drk = open ? 0 : 1; await redo(); break; }
     case 'bt-drkall': BTS.drkAll = BTS.drkAll ? 0 : 1; await redo(); break;
