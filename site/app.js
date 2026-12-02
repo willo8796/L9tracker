@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.26';
+const VERSION = '1.9.27';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2483,7 +2483,13 @@ const btHidden = b => bset('hide_' + b.id, 0) === 1;
 const btVisible = () => BTD.boss.filter(b => !btHidden(b));
 const btResp = b => { const v = bset('resp_' + b.id, ''); return typeof v === 'number' && v > 0 ? v : b.respawn; };
 function btMembers(){ return Object.entries(bd().members).filter(([k, r]) => !r.del).map(([id, r]) => ({id, n: r.n, o: r.o})).sort((a, b) => a.o - b.o || a.n.localeCompare(b.n, 'ko')); }
-function btCuts(){ return Object.entries(bd().cuts).filter(([k, r]) => !r.del).map(([k, r]) => Object.assign({k}, r)); }
+// v1.9.27 처치 [저장] = 잠금: 참여자 목록(part) 안에 숨은 표시 '__lk' 로 저장(서버 규칙 그대로, 길드원 누구나 저장 · 해제). 화면 · 계산에는 빼고 넘김
+const BT_LK = '__lk';
+const btLkOf = r => Array.isArray(r?.part) && r.part.includes(BT_LK);
+const btPartOf = r => (Array.isArray(r?.part) ? r.part : []).filter(x => x !== BT_LK);
+function btCuts(){ return Object.entries(bd().cuts).filter(([k, r]) => !r.del).map(([k, r]) => Object.assign({k}, r, {part: btPartOf(r), lk: btLkOf(r)})); }
+function btCutGet(k){ const r = k ? bd().cuts[k] : null; return r && !r.del ? Object.assign({k}, r, {part: btPartOf(r), lk: btLkOf(r)}) : null; }
+const btLkToast = () => toast('저장(잠김)된 기록입니다 — [해제]한 뒤 고치세요');
 const btSale = k => { const r = bd().sales[k]; return r && !r.del ? r : null; };
 const btIsWk = c => BTD.by.get(c.b)?.type === 'week';   // v1.9.6: 분배 구분은 보스 종류로 (요일보스 / 그 외)
 const btPin = () => { const v = bset('pin', ''); return typeof v === 'string' ? v : ''; };
@@ -2681,6 +2687,7 @@ function btOpenCut(bossId, key, presetT){
   const ex = key ? bd().cuts[key] : null, b = BTD.by.get(bossId), now = Date.now(), sale = key ? btSale(key) : null;
   if(key && !ex) return;
   if(key && btRO(ex.t)){ toast('정산 확정된 기간의 기록입니다'); return; }
+  if(key && btLkOf(ex)){ btLkToast(); return; }
   const mem = btMembers(), t = ex ? ex.t : (presetT || now), sel = new Set(ex ? ex.part : []);
   const kind = ex ? ex.kind : 'cut', resp = b && b.type === 'time' ? btResp(b) : 0;
   BDLG = {b: bossId, key, kind, resp, add: [], rm: new Set()};
@@ -2766,7 +2773,7 @@ const BTIMG = new Map(), BTIMGQ = new Set();
 function btShotAll(){ return Object.entries(bd().shots || {}).filter(([k, r]) => !r.del).map(([id, r]) => Object.assign({id}, r)).sort((a, b) => a.ts - b.ts); }
 function btShotsOf(ck){ return ck ? btShotAll().filter(x => x.c === ck) : []; }
 function btShotCount(){ const m = new Map(); for(const x of btShotAll()) m.set(x.c, (m.get(x.c) || 0) + 1); return m; }
-const btShotCan = ck => { const c = bd().cuts[ck]; return !!c && !c.del && !btRO(c.t); };
+const btShotCan = ck => { const c = bd().cuts[ck]; return !!c && !c.del && !btRO(c.t) && !btLkOf(c); };
 // 사진 줄이기: 원본은 긴 변 1920px webp(글자 읽히게), 미리보기는 360px
 async function btImgPrep(file){
   if(!file || !/^image\//.test(file.type)) throw new Error('사진 파일이 아닙니다');
@@ -2802,7 +2809,7 @@ async function btShotPrepAll(files, room){
 }
 // 바로 올리기 (참여도 · 증빙 사진 탭)
 async function btShotFiles(ck, files){
-  if(!btShotCan(ck)){ toast(bd().cuts[ck] ? '정산 확정된 기간입니다 — 운영진만 고칠 수 있습니다' : '처치 기록이 없습니다'); return; }
+  if(!btShotCan(ck)){ toast(!bd().cuts[ck] ? '처치 기록이 없습니다' : btLkOf(bd().cuts[ck]) ? '저장(잠김)된 기록입니다 — [해제]한 뒤 고치세요' : '정산 확정된 기간입니다 — 운영진만 고칠 수 있습니다'); return; }
   const items = await btShotPrepAll(files, BT_SHOT_MAX - btShotsOf(ck).length);
   if(items.length){ toast(`사진 ${items.length}장 올리는 중…`); await btShotSave(ck, items); }
 }
@@ -3113,17 +3120,18 @@ function btTimerDay(now){
 function btShotTab(){
   const p = btPeriod(), cuts = btPeriodCuts(p, 'all'), cnt = btShotCount(), now = Date.now();
   const withN = cuts.filter(c => cnt.get(c.k)).length, tot = cuts.reduce((a, c) => a + (cnt.get(c.k) || 0), 0);
-  const view = cuts.filter(c => BTS.shf === 'has' ? cnt.get(c.k) : BTS.shf === 'none' ? !cnt.get(c.k) : true);
+  const shty = BTS.shty === 'week' || BTS.shty === 'other' ? BTS.shty : 'all', isW = c => btIsWk(c), nW = cuts.filter(isW).length;   // v1.9.27 전체 / 요일보스 / 일반 보스
+  const view = cuts.filter(c => (shty === 'all' || (shty === 'week') === isW(c)) && (BTS.shf === 'has' ? cnt.get(c.k) : BTS.shf === 'none' ? !cnt.get(c.k) : true));
   if(!cuts.some(c => c.k === BTS.shk)) BTS.shk = (view[0] || {}).k || '';
-  const head = `${btPeriodCtrls()}<div class="ctrls btf">${seg('bt-shf', BTS.shf, [['all', `전체 처치 ${cuts.length}`], ['has', `사진 있음 ${withN}`], ['none', `사진 없음 ${cuts.length - withN}`]])}
+  const head = `${btPeriodCtrls()}<div class="ctrls btf"><span class="lbl">보스</span>${seg('bt-shty', shty, [['all', `전체 ${cuts.length}`], ['week', `요일보스 ${nW}`], ['other', `일반 보스 ${cuts.length - nW}`]])}<span class="lbl">사진</span>${seg('bt-shf', BTS.shf, [['all', `전체 처치 ${cuts.length}`], ['has', `사진 있음 ${withN}`], ['none', `사진 없음 ${cuts.length - withN}`]])}
     <span class="sp"></span><span class="sub">사진 <b>${nf(tot)}</b>장 · 카드를 고르고 캡처를 <kbd>Ctrl</kbd>+<kbd>V</kbd> 하거나 사진을 끌어다 놓으면 바로 올라갑니다</span></div>`;
   if(!view.length) return head + `<div class="empty" style="padding:20px 16px">${cuts.length ? '조건에 맞는 처치가 없습니다' : '이 기간에 처치 기록이 없습니다 — 타이머에서 [컷] 또는 [등록]'}</div>`;
   const days = new Map(); for(const c of view){ const d = BX.ymd(c.t); if(!days.has(d)) days.set(d, []); days.get(d).push(c); }
   const card = c => { const b = BTD.by.get(c.b), sh = btShotsOf(c.k), ed = btShotCan(c.k), on = c.k === BTS.shk;
     return `<div class="shc${on ? ' on' : ''}${sh.length ? '' : ' empty0'}" data-drop="${esc(c.k)}"><div class="shch"><button class="shct" data-act="bt-shsel" data-c="${esc(c.k)}" aria-pressed="${on}" title="고르면 Ctrl+V 붙여넣기가 이 처치로 들어갑니다">
-      <b class="t">${BX.hmStr(c.t)}</b>${btImg(b)}<span class="nm"><b>${esc(btNm(b))}</b><small>참여 ${c.part.length}명 · 사진 ${sh.length}장${on ? ' · 붙여넣기 대상' : ''}</small></span></button>
+      <b class="t">${BX.hmStr(c.t)}</b>${btImg(b)}<span class="nm"><b>${esc(btNm(b))}</b><small>${c.lk ? '🔒 저장됨 · ' : ''}참여 ${c.part.length}명 · 사진 ${sh.length}장${on ? ' · 붙여넣기 대상' : ''}</small></span></button>
       <button class="btchip" data-act="bt-cedit" data-k="${esc(c.k)}">수정</button><button class="btchip" data-act="bt-shgo" data-c="${esc(c.k)}">참여 체크 ›</button></div>
-      <div class="shg">${sh.map(x => btThumb(x, ed, 'cut')).join('')}${ed && sh.length < BT_SHOT_MAX ? btShAdd('cut', c.k) : ''}${!ed && !sh.length ? '<span class="sub">사진 없음 (정산 확정)</span>' : ''}</div></div>`; };
+      <div class="shg">${sh.map(x => btThumb(x, ed, 'cut')).join('')}${ed && sh.length < BT_SHOT_MAX ? btShAdd('cut', c.k) : ''}${!ed && !sh.length ? `<span class="sub">사진 없음 (${c.lk ? '저장됨 — 참여 체크에서 [해제]' : '정산 확정'})</span>` : ''}</div></div>`; };
   return head + [...days].map(([d, cs]) => { const dm = BX.ymdMs(d); return `<div class="shday"><b>${BX.mdStr(dm)}(${BX.DOW[new Date(dm + 9 * 3600e3).getUTCDay()]})</b><span class="sub">처치 ${cs.length}건 · 사진 ${cs.reduce((a, c) => a + (cnt.get(c.k) || 0), 0)}장</span></div><div class="shcs">${cs.map(card).join('')}</div>`; }).join('');
 }
 async function btFillLoot(){
@@ -3268,31 +3276,42 @@ function btRank(mem, cntOf, total, title, opt = {}){
 function btDayFocus(){ requestAnimationFrame(() => { document.querySelector('.dkr.on')?.scrollIntoView({block: 'nearest'}); document.querySelector('.dkc.on')?.scrollIntoView({block: 'nearest', inline: 'center'}); }); }
 function btDayKey(){ const today = BX.ymd(Date.now()); return /^\d{4}-\d{2}-\d{2}$/.test(BTS.day || '') ? BTS.day : today; }
 // v1.9.23 참여 체크는 요일보스만 (일반 · 공허 보스 참여는 분배에서 빠짐)
-function btDayCuts(){ const st = BX.ymdMs(btDayKey()), en = st + 86400e3 - 1; return btCuts().filter(c => c.kind === 'cut' && c.t >= st && c.t <= en && (BTS.pall || btIsWk(c))).sort((a, b) => a.t - b.t); }
+// v1.9.27 일자별: '하루' 또는 '기간'(BTS.dmode = 'range', BTS.dfrom ~ BTS.dto)
+function btDayRange(){
+  if(BTS.dmode !== 'range'){ const d = btDayKey(), st = BX.ymdMs(d); return {range: false, st, en: st + 86400e3 - 1, from: d, to: d, label: d}; }
+  const now = Date.now(), today = BX.ymd(now), w = BX.weekRange(now, 0), ok = x => /^\d{4}-\d{2}-\d{2}$/.test(x || '');
+  let from = ok(BTS.dfrom) ? BTS.dfrom : w.from, to = ok(BTS.dto) ? BTS.dto : (w.to > today ? today : w.to); if(from > to){ const x = from; from = to; to = x; }
+  BTS.dfrom = from; BTS.dto = to;
+  return {range: true, st: BX.ymdMs(from), en: BX.ymdMs(to) + 86400e3 - 1, from, to, label: `${from} ~ ${to}`};
+}
+function btDayCuts(){ const r = btDayRange(); return btCuts().filter(c => c.kind === 'cut' && c.t >= r.st && c.t <= r.en && (BTS.pall || btIsWk(c))).sort((a, b) => a.t - b.t); }
 function btDayTab(){
-  const day = btDayKey(), st = BX.ymdMs(day), today = BX.ymd(Date.now());
+  const day = btDayKey(), st = BX.ymdMs(day), today = BX.ymd(Date.now()), R = btDayRange(), rg = R.range, tlab = c => rg ? `${BX.mdStr(c.t)} ${BX.hmStr(c.t)}` : BX.hmStr(c.t);
   const mem = btMembers(), cuts = btDayCuts(), ids = new Set(mem.map(m => m.id));
   const dow = BX.DOW[new Date(st + 9 * 3600e3).getUTCDay()], wk = BX.weekRange(st + 12 * 3600e3, 0);
   const pn = c => c.part.filter(id => ids.has(id)).length, todo = cuts.filter(c => !pn(c));
   if(!cuts.some(c => c.k === BTS.dk)) BTS.dk = (todo[0] || cuts[cuts.length - 1] || {}).k || '';
-  const nav = `<div class="btday"><button class="btchip" data-act="bt-dayg" data-v="-1" aria-label="전날">‹<span class="ml"> 전날</span></button>
+  const nav = `<div class="btday">${seg('bt-dmode', rg ? 'range' : 'day', [['day', '하루'], ['range', '기간']])}${rg
+    ? `<input type="date" data-ch="bt-dfrom" value="${R.from}" max="${today}" aria-label="시작 날짜"><span class="lbl">~</span><input type="date" data-ch="bt-dto" value="${R.to}" max="${today}" aria-label="끝 날짜">
+      <button class="btchip" data-act="bt-drq" data-v="w0">이번 주</button><button class="btchip" data-act="bt-drq" data-v="w-1">지난 주</button><button class="btchip" data-act="bt-drq" data-v="d7">최근 7일</button>`
+    : `<button class="btchip" data-act="bt-dayg" data-v="-1" aria-label="전날">‹<span class="ml"> 전날</span></button>
     <input type="date" data-ch="bt-day" value="${day}" aria-label="날짜"><b class="dw">${dow}요일</b>
-    <button class="btchip" data-act="bt-dayg" data-v="1"${day >= today ? ' disabled' : ''} aria-label="다음날"><span class="ml">다음날 </span>›</button>${day !== today ? '<button class="btchip" data-act="bt-dayg" data-v="0">오늘</button>' : ''}
-    <span class="sp"></span>${btPallBtn()}<span class="dstat">${BTS.pall ? '처치' : '요일보스 처치'} <b>${cuts.length}</b>건 · 체크 <b class="${todo.length ? 'w' : 'ok'}">${cuts.length - todo.length}</b>/${cuts.length}</span><span class="dwk">주간 ${esc(wk.from.slice(5))}(금)~${esc(wk.to.slice(5))}(목)</span></div>`;
+    <button class="btchip" data-act="bt-dayg" data-v="1"${day >= today ? ' disabled' : ''} aria-label="다음날"><span class="ml">다음날 </span>›</button>${day !== today ? '<button class="btchip" data-act="bt-dayg" data-v="0">오늘</button>' : ''}`}
+    <span class="sp"></span>${btPallBtn()}<span class="dstat">${BTS.pall ? '처치' : '요일보스 처치'} <b>${cuts.length}</b>건 · 체크 <b class="${todo.length ? 'w' : 'ok'}">${cuts.length - todo.length}</b>/${cuts.length}</span>${rg ? '' : `<span class="dwk">주간 ${esc(wk.from.slice(5))}(금)~${esc(wk.to.slice(5))}(목)</span>`}</div>`;
   const vis = btVisible().filter(b => BTS.pall || b.type === 'week').sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   const add = `<div class="btdadd" id="btDadd"><span class="lbl">빠진 요일보스 처치 추가</span><select id="btAddB" aria-label="보스"><option value="">보스 선택</option>${vis.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select>
-    <input type="time" id="btAddT" step="60" value="${day === today ? BX.hmStr(Date.now()) : '12:00'}" aria-label="처치 시각"><button class="btn" data-act="bt-dadd">추가하고 참여자 체크</button></div>`;
+    ${rg ? `<input type="date" id="btAddD" value="${R.to}" max="${today}" aria-label="처치 날짜">` : ''}<input type="time" id="btAddT" step="60" value="${(rg ? R.to : day) === today ? BX.hmStr(Date.now()) : '12:00'}" aria-label="처치 시각"><button class="btn" data-act="bt-dadd">추가하고 참여자 체크</button></div>`;
   if(!mem.length) return nav + `<div class="empty" style="padding:14px 16px">길드원 명단이 비어 있습니다 — 아래 [길드원 명단 편집]에서 ${btAdmin() ? '먼저 추가하세요' : '운영진이 먼저 추가해야 합니다'}</div>` + add;
-  if(!cuts.length) return nav + `<div class="empty" style="padding:22px 16px">${day} ${BTS.pall ? '' : '요일보스 '}처치 기록이 없습니다 — 타이머 탭에서 [컷]하면 여기에 생깁니다${BTS.pall ? '' : ' (참여 체크는 요일보스만 · 일반 보스 기록은 [일반 보스도 보기])'}</div>` + add;
+  if(!cuts.length) return nav + `<div class="empty" style="padding:22px 16px">${R.label} ${BTS.pall ? '' : '요일보스 '}처치 기록이 없습니다 — 타이머 탭에서 [컷]하면 여기에 생깁니다${BTS.pall ? '' : ' (참여 체크는 요일보스만 · 일반 보스 기록은 [일반 보스도 보기])'}</div>` + add;
   const cnt = id => cuts.filter(c => c.part.includes(id)).length;
-  const sel = cuts.find(c => c.k === BTS.dk), si = cuts.indexOf(sel), b = BTD.by.get(sel.b), n = pn(sel), ro = btRO(sel.t), dis = ro ? ' disabled' : '', q = String(BTS.dq || '').trim();
+  const sel = cuts.find(c => c.k === BTS.dk), si = cuts.indexOf(sel), b = BTD.by.get(sel.b), n = pn(sel), ro = btRO(sel.t), lk = sel.lk, dis = ro || lk ? ' disabled' : '', q = String(BTS.dq || '').trim();
   const nextTodo = todo.find(c => c.t > sel.t) || todo[0];
   const list = (BTS.du ? todo : cuts), shc = btShotCount(), shs = btShotsOf(sel.k);
   const rowsHtml = list.map(c => { const i = cuts.indexOf(c), bb = BTD.by.get(c.b), k = pn(c);
-    return `<button class="dkr${c.k === sel.k ? ' on' : ''}${k ? '' : ' todo'}" data-act="bt-ksel" data-c="${esc(c.k)}"><span class="no">${i + 1}</span><span class="t">${BX.hmStr(c.t)}</span><span class="nm">${shc.get(c.k) ? `<span class="shn" title="증빙 사진 ${shc.get(c.k)}장">사진${shc.get(c.k)}</span> ` : ''}${esc(btNm(bb))}</span><span class="pc">${k ? `${k}명` : '! 체크 필요'}</span></button>`; }).join('') || '<div class="sub" style="padding:12px">체크 안 된 처치가 없습니다 ✓</div>';
-  const board = `<div class="dkb" id="btDkb"><div class="dkstep">① 처치 고르기 → ② 참여한 이름 누르기 <b>(바로 저장)</b><span class="ml"> → ③ 다음 처치</span></div>
+    return `<button class="dkr${c.k === sel.k ? ' on' : ''}${k ? '' : ' todo'}" data-act="bt-ksel" data-c="${esc(c.k)}"><span class="no">${i + 1}</span><span class="t">${tlab(c)}</span><span class="nm">${shc.get(c.k) ? `<span class="shn" title="증빙 사진 ${shc.get(c.k)}장">사진${shc.get(c.k)}</span> ` : ''}${esc(btNm(bb))}</span><span class="pc">${c.lk ? '<span class="lkm" title="저장됨(잠김)">🔒</span>' : ''}${k ? `${k}명` : '! 체크 필요'}</span></button>`; }).join('') || '<div class="sub" style="padding:12px">체크 안 된 처치가 없습니다 ✓</div>';
+  const board = `<div class="dkb" id="btDkb"><div class="dkstep">① 처치 고르기 → ② 참여자 · 사진 넣기 → ③ <b>[저장]</b>(잠금)<span class="ml"> → 다음 처치</span></div>
       <div class="dkh"><button class="btchip" data-act="bt-ksel" data-c="${esc((cuts[si - 1] || {}).k || '')}"${si ? '' : ' disabled'} aria-label="이전 처치">‹ 이전</button>
-        <span class="ix">${si + 1}<small>/${cuts.length}</small></span><b class="t">${BX.hmStr(sel.t)}</b>${b?.img ? `<img class="bimg" src="${esc(b.img)}" alt="" width="40" height="40">` : ''}
+        <span class="ix">${si + 1}<small>/${cuts.length}</small></span><b class="t">${tlab(sel)}</b>${lk ? '<span class="cfb c3 lkb">🔒 저장됨</span>' : ''}${b?.img ? `<img class="bimg" src="${esc(b.img)}" alt="" width="40" height="40">` : ''}
         <span class="nmw"><b class="n">${esc(btNm(b))}</b><span class="ty">${b ? (b.type === 'week' ? '요일보스 · 분배 요일보스 몫으로 셈' : BT_ENDING[b.type] + ' 보스 · 분배에는 안 셈 (기록용)') : ''}</span></span>
         <span class="sp"></span><span class="cnt">참여 <b>${n}</b>/${mem.length}명</span>
         <button class="btchip" data-act="bt-ksel" data-c="${esc((cuts[si + 1] || {}).k || '')}"${si < cuts.length - 1 ? '' : ' disabled'} aria-label="다음 처치">다음 ›</button>
@@ -3301,9 +3320,10 @@ function btDayTab(){
         <button class="btchip dkselm-m" data-act="bt-kselm">여러 개 선택</button><span class="sp"></span><button class="btchip${BTS.dauto ? ' on' : ''}" data-act="bt-dautot" aria-pressed="${!!BTS.dauto}" title="켜면 [모두 참여] · [지난번과 같게]를 누른 뒤 다음 처치로 넘어감">자동 다음 처치: <b>${BTS.dauto ? '켜짐' : '꺼짐'}</b></button>${ro ? '<span class="cfb c2">정산 확정 — 운영진만 수정</span>' : ''}</div>
       <div class="dkg" role="group" aria-label="참여한 길드원">${mem.map(m => { const on = sel.part.includes(m.id); return `<button class="pchk${on ? ' on' : ''}${q && btNameHit(m.n, q) ? ' hit' : ''}" data-act="bt-pt" data-c="${esc(sel.k)}" data-m="${esc(m.id)}" aria-pressed="${on}" title="${esc(m.n)}"${dis}><i>${on ? '✓' : ''}</i><span>${esc(m.n)}</span></button>`; }).join('')}</div>
       <div class="dksh" data-drop="${esc(sel.k)}"><div class="dkshh"><b>증빙 사진</b><span class="sub">${shs.length}장 · 캡처 후 <kbd>Ctrl</kbd>+<kbd>V</kbd> 로 바로 붙여넣기 · 끌어다 놓기</span></div>
-        <div class="shg">${shs.map(x => btThumb(x, !ro, 'cut')).join('')}${!ro && shs.length < BT_SHOT_MAX ? btShAdd('cut', sel.k) : ''}${ro && !shs.length ? '<span class="sub">사진 없음</span>' : ''}</div></div>
+        <div class="shg">${shs.map(x => btThumb(x, !ro && !lk, 'cut')).join('')}${!ro && !lk && shs.length < BT_SHOT_MAX ? btShAdd('cut', sel.k) : ''}${(ro || lk) && !shs.length ? '<span class="sub">사진 없음</span>' : ''}</div></div>
       <div class="dkf"><span class="sub">이 처치:</span><button class="btchip" data-act="bt-cedit" data-k="${esc(sel.k)}"${dis}>시각 수정</button><button class="btchip del" data-act="bt-kdel" data-c="${esc(sel.k)}"${dis}>삭제</button>
-        <span class="sp"></span><span class="sub keys">키보드: ↑↓ 처치 · A 모두 · L 지난번 · N 다음 미체크</span></div></div>`;
+        <span class="sub keys">키보드: ↑↓ 처치 · A 모두 · L 지난번 · N 다음 미체크</span><span class="sp"></span>
+        ${lk ? `<span class="sub">저장됨 — 고치려면 [해제]</span><button class="btn dklk off" data-act="bt-kunlock" data-c="${esc(sel.k)}"${ro ? ' disabled' : ''}>해제</button>` : `<button class="btn pri dklk" data-act="bt-klock" data-c="${esc(sel.k)}"${ro ? ' disabled' : ''} title="참여자 · 사진을 확정하고 잠급니다">저장</button>`}</div></div>`;
   const sm = !!BTS.kselm, nsel = list.filter(c => BTKSEL.has(c.k)).length;
   // v1.9.22 선택 모드: 고른 처치 여러 건에 참여자를 한 번에
   const selCuts = list.filter(c => BTKSEL.has(c.k)), kmm = BTS.kmm === 'set' ? 'set' : 'add', nm0 = mem.filter(m => BTKMEM.has(m.id)).length;
@@ -3314,13 +3334,13 @@ function btDayTab(){
       <div class="dkg" role="group" aria-label="넣을 길드원">${mem.map(m => { const on = BTKMEM.has(m.id); return `<button class="pchk${on ? ' on' : ''}${q && btNameHit(m.n, q) ? ' hit' : ''}" data-act="bt-kmt" data-m="${esc(m.id)}" aria-pressed="${on}" title="${esc(m.n)}"><i>${on ? '✓' : ''}</i><span>${esc(m.n)}</span></button>`; }).join('')}</div>
       <div class="dkf dkmf"><span class="lbl">넣는 방식</span>${seg('bt-kmm', kmm, [['add', '추가 (이미 체크된 사람 유지)'], ['set', '바꾸기 (고른 사람만 남김)']])}
         <span class="sp"></span><button class="btn pri" data-act="bt-kmapply"${selCuts.length && (nm0 || kmm === 'set') ? '' : ' disabled'}>선택한 처치 ${selCuts.length}건에 넣기</button></div></div>`;
-  const rowsSel = !sm ? rowsHtml : list.map(c => { const i = cuts.indexOf(c), on = BTKSEL.has(c.k), ro2 = btRO(c.t);
-    return `<label class="dkrs${on ? ' on' : ''}${ro2 ? ' ro' : ''}"><input type="checkbox" data-ch="bt-kck" value="${esc(c.k)}"${on ? ' checked' : ''}${ro2 ? ' disabled title="정산 확정 — 운영진만"' : ''}><span class="no">${i + 1}</span><span class="t">${BX.hmStr(c.t)}</span><span class="nm">${esc(btNm(BTD.by.get(c.b)))}</span><span class="pc">${pn(c) ? `${pn(c)}명` : '0명'}</span></label>`; }).join('');
+  const rowsSel = !sm ? rowsHtml : list.map(c => { const i = cuts.indexOf(c), on = BTKSEL.has(c.k), ro2 = btRO(c.t) || c.lk;
+    return `<label class="dkrs${on ? ' on' : ''}${ro2 ? ' ro' : ''}"><input type="checkbox" data-ch="bt-kck" value="${esc(c.k)}"${on ? ' checked' : ''}${ro2 ? ` disabled title="${c.lk ? '저장(잠김)됨 — [해제] 후' : '정산 확정 — 운영진만'}"` : ''}><span class="no">${i + 1}</span><span class="t">${tlab(c)}</span><span class="nm">${esc(btNm(BTD.by.get(c.b)))}</span><span class="pc">${pn(c) ? `${pn(c)}명` : '0명'}</span></label>`; }).join('');
   const head = sm ? `<div class="dklh sel"><b>선택 ${nsel}건</b><span class="sp"></span><button class="btchip" data-act="bt-kselall">${nsel === list.length && list.length ? '선택 해제' : '전체 선택'}</button><button class="btchip del" data-act="bt-kseldel"${nsel ? '' : ' disabled'}>선택 삭제</button><button class="btchip" data-act="bt-kselm">완료</button></div>`
     : `<div class="dklh"><b>처치 목록</b><span class="sp"></span><button class="btchip${BTS.du ? ' on' : ''}" data-act="bt-du" aria-pressed="${!!BTS.du}">미체크만 (${todo.length})</button><button class="btchip" data-act="bt-kselm" title="여러 처치를 골라 한 번에 참여자 넣기 · 삭제">여러 개 선택</button></div>`;
   const left = `<div class="dkl">${head}<div class="dkls" id="btKl">${rowsSel}</div>${sm ? '' : '<button class="btchip dkadd" data-act="bt-dkadd">+ 빠진 처치 추가</button>'}</div>`;
-  const strip = `<div class="dks" id="btKs">${list.map(c => { const i = cuts.indexOf(c), k = pn(c); return `<button class="dkc${c.k === sel.k ? ' on' : ''}${k ? '' : ' todo'}" data-act="bt-ksel" data-c="${esc(c.k)}"><span>${i + 1} · ${BX.hmStr(c.t)}</span><b>${esc(btNm(BTD.by.get(c.b)))}</b><small>${k ? '✓' + k : '! 0'}</small></button>`; }).join('')}</div>`;
-  return nav + btRank(mem, cnt, cuts.length, `${day.slice(5)}(${dow}) 참여 순위`)
+  const strip = `<div class="dks" id="btKs">${list.map(c => { const i = cuts.indexOf(c), k = pn(c); return `<button class="dkc${c.k === sel.k ? ' on' : ''}${k ? '' : ' todo'}" data-act="bt-ksel" data-c="${esc(c.k)}"><span>${i + 1} · ${tlab(c)}</span><b>${esc(btNm(BTD.by.get(c.b)))}</b><small>${c.lk ? '🔒' : ''}${k ? '✓' + k : '! 0'}</small></button>`; }).join('')}</div>`;
+  return nav + btRank(mem, cnt, cuts.length, rg ? `${R.from.slice(5)} ~ ${R.to.slice(5)} 참여 순위` : `${day.slice(5)}(${dow}) 참여 순위`)
     + `<div class="dk${sm ? ' selm' : ''}">${left}${strip}${sm ? multi : board}</div>` + add;
 }
 // v1.9.24 참여도 [일반 보스도 보기]: 평소 요일보스만, 켜면 일반 · 공허 처치와 참여자도 보고 고침 (분배는 그대로 요일보스만)
@@ -3577,7 +3597,7 @@ async function btAct(act, b){
     case 'bt-freset': Object.assign(BTF, {st: 'all', ty: 'all', lv: '', fav: 0}); BTS.q = ''; saveBTF(); saveBTS(); await redo(); break;
     case 'bt-pk': BTS.pk = v; saveBTS(); await redo(); break;
     case 'bt-p0': BTS.p0 = BTS.p0 ? 0 : 1; await redo(); break;
-    case 'bt-kdel': { const c = bd().cuts[b.dataset.c]; if(!c || c.del) break; if(btRO(c.t)){ toast('정산 확정된 기간입니다'); break; }
+    case 'bt-kdel': { const c = bd().cuts[b.dataset.c]; if(!c || c.del) break; if(btRO(c.t)){ toast('정산 확정된 기간입니다'); break; } if(btLkOf(c)){ btLkToast(); break; }
       { const nsh = btShotsOf(b.dataset.c), what = c.kind === 'miss' || c.kind === 'unk' ? '미확인' : '처치'; if(confirm(`${btNm(BTD.by.get(c.b))} ${BX.fmtAt(c.t)} ${what} 기록을 삭제할까요?${c.kind === 'cut' ? `\n참여 체크${nsh.length ? ` · 증빙 사진 ${nsh.length}장` : ''}도 함께 지워집니다.` : ''}`)){ btCutDelete(b.dataset.c); toast('삭제했습니다'); await redo(); } } break; }
     case 'bt-kselm': BTS.kselm = !BTS.kselm; BTKSEL.clear(); BTKMEM.clear(); await redo(); break;
     case 'bt-kmt': { const m = b.dataset.m; BTKMEM.has(m) ? BTKMEM.delete(m) : BTKMEM.add(m); await redo(); break; }
@@ -3585,14 +3605,14 @@ async function btAct(act, b){
     case 'bt-kmnone': BTKMEM.clear(); await redo(); break;
     case 'bt-kmlast': { const c = btDayCuts().find(x => BTKSEL.has(x.k)); if(!c) break; const lp = btLastPart(c.b, c.k, c.t); if(!lp.length){ toast('불러올 지난 참여자가 없습니다'); break; } BTKMEM.clear(); lp.forEach(m => BTKMEM.add(m)); await redo(); break; }
     case 'bt-kmapply': {
-      const cs = btDayCuts().filter(c => BTKSEL.has(c.k) && !btRO(c.t)), ids = btMembers().map(m => m.id).filter(id => BTKMEM.has(id)), set = BTS.kmm === 'set'; if(!cs.length) break;
+      const cs = btDayCuts().filter(c => BTKSEL.has(c.k) && !btRO(c.t) && !c.lk), ids = btMembers().map(m => m.id).filter(id => BTKMEM.has(id)), set = BTS.kmm === 'set'; if(!cs.length){ toast('넣을 수 있는 처치가 없습니다 (저장 · 정산 확정된 처치는 빠짐)'); break; }
       if(set){ const lose = cs.reduce((a, c) => a + c.part.filter(x => !BTKMEM.has(x)).length, 0); if(lose && !confirm(`[바꾸기] 고른 ${ids.length}명만 남기고, 처치 ${cs.length}건에서 체크 ${lose}개가 해제됩니다. 계속할까요?`)) break; }
       for(const c of cs){ const part = set ? ids.slice() : c.part.concat(ids.filter(x => !c.part.includes(x))); BSTORE.set('cuts', c.k, {b: c.b, t: c.t, kind: c.kind, part}); }
       toast(`처치 ${cs.length}건에 ${ids.length}명을 ${set ? '바꿔' : '추가해'} 넣었습니다`); BTKSEL.clear(); BTKMEM.clear(); BTS.kselm = false; await redo(); break;
     }
-    case 'bt-kselall': { const cs = btDayCuts().filter(c => !btRO(c.t)); if(cs.every(c => BTKSEL.has(c.k))) BTKSEL.clear(); else cs.forEach(c => BTKSEL.add(c.k)); await redo(); break; }
+    case 'bt-kselall': { const cs = btDayCuts().filter(c => !btRO(c.t) && !c.lk); if(cs.every(c => BTKSEL.has(c.k))) BTKSEL.clear(); else cs.forEach(c => BTKSEL.add(c.k)); await redo(); break; }
     case 'bt-kseldel': {
-      const cs = btDayCuts().filter(c => BTKSEL.has(c.k) && !btRO(c.t)); if(!cs.length) break;
+      const cs = btDayCuts().filter(c => BTKSEL.has(c.k) && !btRO(c.t) && !c.lk); if(!cs.length) break;
       const np = cs.reduce((a, c) => a + c.part.length, 0), ns = cs.reduce((a, c) => a + btShotsOf(c.k).length, 0);
       if(!confirm(`고른 처치 ${cs.length}건을 삭제할까요?\n\n${cs.slice(0, 8).map(c => `· ${BX.hmStr(c.t)} ${btNm(BTD.by.get(c.b))}`).join('\n')}${cs.length > 8 ? `\n· … 외 ${cs.length - 8}건` : ''}\n\n참여 체크 ${np}개${ns ? ` · 증빙 사진 ${ns}장` : ''}도 함께 지워집니다. 되돌릴 수 없습니다.`)) break;
       cs.forEach(c => btCutDelete(c.k)); BTKSEL.clear(); BTS.kselm = false; toast(`처치 ${cs.length}건을 삭제했습니다`); await redo(); break;
@@ -3614,13 +3634,26 @@ async function btAct(act, b){
     case 'bt-ksel': if(b.dataset.c){ BTS.dk = b.dataset.c; await redo(); btDayFocus(); } break;
     case 'bt-du': BTS.du = BTS.du ? 0 : 1; await redo(); break;
     case 'bt-pall': BTS.pall = BTS.pall ? 0 : 1; BTKSEL.clear(); await redo(); break;
+    case 'bt-klock': case 'bt-kunlock': {   // v1.9.27 처치 저장(잠금) · 해제
+      const c = btCutGet(b.dataset.c); if(!c) break; if(btRO(c.t)){ toast('정산 확정된 기간입니다'); break; }
+      const on = act === 'bt-klock'; BSTORE.set('cuts', c.k, {b: c.b, t: c.t, kind: c.kind, part: on ? c.part.concat([BT_LK]) : c.part});
+      if(on){ const cs = btDayCuts(), i = cs.findIndex(x => x.k === c.k), nx = cs.slice(i + 1).find(x => !x.lk) || cs.find(x => !x.lk && x.k !== c.k); toast(`저장했습니다 — ${btNm(BTD.by.get(c.b))} ${BX.hmStr(c.t)} 기록이 잠겼습니다${nx ? ' · 다음 처치로' : ''}`); if(nx && BTS.pv !== 'week' && BTS.tab === 'part'){ BTS.dk = nx.k; await redo(); btDayFocus(); break; } }
+      else toast('해제했습니다 — 다시 고칠 수 있습니다');
+      await redo(); break;
+    }
+    case 'bt-dmode': BTS.dmode = v === 'range' ? 'range' : 'day'; BTKSEL.clear(); await redo(); break;
+    case 'bt-drq': { const now = Date.now(), today = BX.ymd(now);
+      if(v === 'w0' || v === 'w-1'){ const w = BX.weekRange(now, v === 'w0' ? 0 : -1); BTS.dfrom = w.from; BTS.dto = w.to > today ? today : w.to; }
+      else { BTS.dto = today; BTS.dfrom = BX.ymd(BX.ymdMs(today) - (Number(v.slice(1)) - 1) * 86400e3 + 3600e3); }
+      BTS.dmode = 'range'; await redo(); break; }
+    case 'bt-shty': BTS.shty = v; await redo(); break;
     case 'bt-kmm': BTS.kmm = v === 'set' ? 'set' : 'add'; await redo(); break;
     case 'bt-dautot': BTS.dauto = BTS.dauto ? 0 : 1; await redo(); break;
     case 'bt-drk': { const mob = window.matchMedia('(max-width:640px)').matches, open = BTS.drk === undefined ? !mob : BTS.drk === 1; BTS.drk = open ? 0 : 1; await redo(); break; }
     case 'bt-drkall': BTS.drkAll = BTS.drkAll ? 0 : 1; await redo(); break;
     case 'bt-dkadd': document.getElementById('btDadd')?.scrollIntoView({block: 'center'}); $('#btAddB')?.focus(); break;
     case 'bt-kall': case 'bt-knone': case 'bt-klast': {
-      const c = bd().cuts[b.dataset.c]; if(!c || c.del) break; if(btRO(c.t)){ toast('정산 확정된 기간입니다'); break; }
+      const c = btCutGet(b.dataset.c); if(!c) break; if(btRO(c.t)){ toast('정산 확정된 기간입니다'); break; } if(c.lk){ btLkToast(); break; }
       const part = act === 'bt-kall' ? btMembers().map(m => m.id) : act === 'bt-knone' ? [] : btLastPart(c.b, b.dataset.c, c.t).slice();
       if(act === 'bt-klast' && !part.length){ toast('불러올 지난 참여자가 없습니다'); break; }
       if(act === 'bt-knone' && c.part.length >= 5 && !confirm(`${c.part.length}명 체크를 모두 해제할까요?`)) break;
@@ -3631,7 +3664,7 @@ async function btAct(act, b){
     case 'bt-dadd': {
       const id2 = Number($('#btAddB').value), hm = $('#btAddT').value;
       if(!id2){ toast('보스를 고르세요'); break; }
-      const t = BX.fromInput(`${btDayKey()}T${hm}`); if(t === null){ toast('시각을 확인하세요'); break; }
+      const t = BX.fromInput(`${$('#btAddD')?.value || btDayKey()}T${hm}`); if(t === null){ toast('시각을 확인하세요'); break; }
       if(t > Date.now() + 5 * 60e3){ toast('앞으로 올 시각은 기록할 수 없습니다'); break; }
       btOpenCut(id2, null, t); break;
     }
@@ -3682,7 +3715,7 @@ async function btAct(act, b){
     case 'bt-shpv': { const it = BDLG?.add[Number(v)]; if(it) btShotView(null, it.f); break; }
     case 'bt-shclose': $('#dlgShot')?.close(); break;
     case 'bt-shrm': { if(!BDLG) break; if(String(v).startsWith('p')) BDLG.add.splice(Number(v.slice(1)), 1); else BDLG.rm.add(v); $('#dlgShot')?.open && $('#dlgShot').close(); btDlgShots(); break; }
-    case 'bt-shdel': { const x = btShotAll().find(z => z.id === b.dataset.id); if(!x) break; if(!btShotCan(x.c)){ toast('정산 확정된 기간입니다 — 운영진만 고칠 수 있습니다'); break; }
+    case 'bt-shdel': { const x = btShotAll().find(z => z.id === b.dataset.id); if(!x) break; if(!btShotCan(x.c)){ btLkOf(bd().cuts[x.c]) ? btLkToast() : toast('정산 확정된 기간입니다 — 운영진만 고칠 수 있습니다'); break; }
       if(!confirm('이 증빙 사진을 삭제할까요?\n길드원 모두에게서 지워집니다.')) break; btShotDel(x.id); $('#dlgShot')?.open && $('#dlgShot').close(); toast('사진을 삭제했습니다'); await redo(); break; }
     case 'bt-shsel': BTS.shk = b.dataset.c; await redo(); break;
     case 'bt-tv': BTS.tv = v; await redo(); break;
@@ -3701,8 +3734,8 @@ async function btAct(act, b){
         bsetSave('tReset', Date.now()); toast('보스 타이머를 초기화했습니다 (백업 저장됨) — 잡으면 [컷]'); await redo(); break;
       }
       if(v === 'part'){
-        const wk = BTS.pv === 'week', p = btPeriod(), cs = (wk ? btPeriodCuts(p, 'all') : btDayCuts()).filter(c => c.part.length);
-        const lab = wk ? `${p.from} ~ ${p.to}` : btDayKey();
+        const wk = BTS.pv === 'week', p = btPeriod(), cs = (wk ? btPeriodCuts(p, 'all') : btDayCuts()).filter(c => c.part.length && !c.lk);   // v1.9.27 저장(잠김)된 처치는 그대로
+        const lab = wk ? `${p.from} ~ ${p.to}` : btDayRange().label;
         if(!cs.length){ toast(`${lab} — 지울 참여 체크가 없습니다`); break; }
         if(!confirm(`${lab} 참여도를 초기화할까요?\n\n처치 ${cs.length}건의 참여 체크(${cs.reduce((a, c) => a + c.part.length, 0)}개)를 모두 해제합니다.\n처치 기록과 증빙 사진은 남습니다. 되돌릴 수 없습니다.`)) break;
         if(!await btBak('part', `참여 초기화 ${lab}`, cs.length, {cuts: cs.map(c => ({k: c.k, part: c.part}))})) break;
@@ -3710,8 +3743,8 @@ async function btAct(act, b){
         toast(`참여 체크 ${cs.length}건을 초기화했습니다 (백업 저장됨 — 설정 › 초기화 백업에서 되살리기)`); await redo(); break;
       }
       if(v === 'partall'){
-        const cs = btCuts().filter(c => c.part.length);
-        if(!cs.length){ toast('지울 참여 체크가 없습니다'); break; }
+        const cs = btCuts().filter(c => c.part.length && !c.lk);   // v1.9.27 저장(잠김)된 처치는 그대로
+        if(!cs.length){ toast('지울 참여 체크가 없습니다 (저장된 처치는 [해제] 후)'); break; }
         const days = new Set(cs.map(c => BX.ymd(c.t))).size;
         if(!confirm(`참여도를 전체 초기화할까요?\n\n모든 날짜(${days}일) · 처치 ${cs.length}건의 참여 체크(${cs.reduce((a, c) => a + c.part.length, 0)}개)를 모두 해제합니다.\n정산 확정된 기간도 포함됩니다. 처치 기록과 증빙 사진은 남습니다.`)) break;
         if(!confirm('정말 전체 초기화할까요?\n(초기화 전 상태는 백업으로 저장되어 설정 › 초기화 백업에서 되살릴 수 있습니다)')) break;
@@ -3743,8 +3776,8 @@ async function btAct(act, b){
     }
     // 참여도
     case 'bt-pt': {
-      const c = bd().cuts[b.dataset.c], m = b.dataset.m; if(!c || c.del) break;
-      if(btRO(c.t)){ toast('정산 확정된 기간입니다'); break; }
+      const c = btCutGet(b.dataset.c), m = b.dataset.m; if(!c) break;
+      if(btRO(c.t)){ toast('정산 확정된 기간입니다'); break; } if(c.lk){ btLkToast(); break; }
       const part = c.part.includes(m) ? c.part.filter(x => x !== m) : c.part.concat([m]);
       BSTORE.set('cuts', b.dataset.c, {b: c.b, t: c.t, kind: c.kind, part}); break;
     }
@@ -3804,6 +3837,7 @@ function btChange(e){
     case 'bt-gt': btGenSet(BX.fromInput(`${$('#btNd').value}T${$('#btNt').value}`)); break;   // v1.9.15 젠 날짜 · 시각 칸을 바꾸면 처치 시각을 거꾸로 계산
     case 'bt-dauto': BTS.dauto = t.checked ? 1 : 0; break;
     case 'bt-tday': if(/^\d{4}-\d{2}-\d{2}$/.test(val)){ const mx = BX.ymd(Date.now() + 14 * 86400e3); BTS.tday = val > mx ? mx : val; render(); } break;
+    case 'bt-dfrom': case 'bt-dto': if(/^\d{4}-\d{2}-\d{2}$/.test(val)){ const today = BX.ymd(Date.now()), x = val > today ? today : val; if(act === 'bt-dfrom') BTS.dfrom = x; else BTS.dto = x; if(BTS.dfrom && BTS.dto && BTS.dfrom > BTS.dto){ const tmp = BTS.dfrom; BTS.dfrom = BTS.dto; BTS.dto = tmp; } render(); } break;
     case 'bt-day': if(/^\d{4}-\d{2}-\d{2}$/.test(val)){ const today = BX.ymd(Date.now()); BTS.day = val > today ? today : val; render(); } break;
     case 'bt-lv': BTF.lv = val; saveBTF(); render(); break;
     case 'bt-psort': BTS.ps = val; render(); break;
