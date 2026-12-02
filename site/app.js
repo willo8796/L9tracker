@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.22';
+const VERSION = '1.9.23';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -3241,7 +3241,7 @@ function btPeriodCuts(p, pk){
 const btCsv = rows => rows.map(r => r.map(v => { if(typeof v === 'string' && /^[=+\-@\t\r]/.test(v)) v = "'" + v; v = v == null ? '' : String(v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n');
 const btTsv = rows => rows.map(r => r.map(v => String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
 function btPartData(){
-  const p = btPeriod(), cuts = btPeriodCuts(p, BTS.pk), mem = btMembers();
+  const p = btPeriod(), cuts = btPeriodCuts(p, 'week'), mem = btMembers();   // v1.9.23 요일보스만
   const head = ['길드원', ...cuts.map(c => `${BX.mdStr(c.t)} ${BX.hmStr(c.t)} ${btNm(BTD.by.get(c.b))}`), '합계'];
   const rows = mem.map(m => { const v = cuts.map(c => c.part.includes(m.id) ? 1 : ''); return [m.n, ...v, v.filter(Boolean).length]; });
   return {p, cuts, mem, table: [head, ...rows]};
@@ -3267,7 +3267,8 @@ function btRank(mem, cntOf, total, title, opt = {}){
 // 처치를 고른 뒤: 목록 · 띠에서 선택 항목이 보이게
 function btDayFocus(){ requestAnimationFrame(() => { document.querySelector('.dkr.on')?.scrollIntoView({block: 'nearest'}); document.querySelector('.dkc.on')?.scrollIntoView({block: 'nearest', inline: 'center'}); }); }
 function btDayKey(){ const today = BX.ymd(Date.now()); return /^\d{4}-\d{2}-\d{2}$/.test(BTS.day || '') ? BTS.day : today; }
-function btDayCuts(){ const st = BX.ymdMs(btDayKey()), en = st + 86400e3 - 1; return btCuts().filter(c => c.kind === 'cut' && c.t >= st && c.t <= en).sort((a, b) => a.t - b.t); }
+// v1.9.23 참여 체크는 요일보스만 (일반 · 공허 보스 참여는 분배에서 빠짐)
+function btDayCuts(){ const st = BX.ymdMs(btDayKey()), en = st + 86400e3 - 1; return btCuts().filter(c => c.kind === 'cut' && c.t >= st && c.t <= en && btIsWk(c)).sort((a, b) => a.t - b.t); }
 function btDayTab(){
   const day = btDayKey(), st = BX.ymdMs(day), today = BX.ymd(Date.now());
   const mem = btMembers(), cuts = btDayCuts(), ids = new Set(mem.map(m => m.id));
@@ -3277,12 +3278,12 @@ function btDayTab(){
   const nav = `<div class="btday"><button class="btchip" data-act="bt-dayg" data-v="-1" aria-label="전날">‹<span class="ml"> 전날</span></button>
     <input type="date" data-ch="bt-day" value="${day}" aria-label="날짜"><b class="dw">${dow}요일</b>
     <button class="btchip" data-act="bt-dayg" data-v="1"${day >= today ? ' disabled' : ''} aria-label="다음날"><span class="ml">다음날 </span>›</button>${day !== today ? '<button class="btchip" data-act="bt-dayg" data-v="0">오늘</button>' : ''}
-    <span class="sp"></span><span class="dstat">처치 <b>${cuts.length}</b>건 · 체크 <b class="${todo.length ? 'w' : 'ok'}">${cuts.length - todo.length}</b>/${cuts.length}</span><span class="dwk">주간 ${esc(wk.from.slice(5))}(금)~${esc(wk.to.slice(5))}(목)</span></div>`;
-  const vis = btVisible().slice().sort((a, b) => a.name.localeCompare(b.name, 'ko'));
-  const add = `<div class="btdadd" id="btDadd"><span class="lbl">빠진 처치 추가</span><select id="btAddB" aria-label="보스"><option value="">보스 선택</option>${vis.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select>
+    <span class="sp"></span><span class="dstat">요일보스 처치 <b>${cuts.length}</b>건 · 체크 <b class="${todo.length ? 'w' : 'ok'}">${cuts.length - todo.length}</b>/${cuts.length}</span><span class="dwk">주간 ${esc(wk.from.slice(5))}(금)~${esc(wk.to.slice(5))}(목)</span></div>`;
+  const vis = btVisible().filter(b => b.type === 'week').sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  const add = `<div class="btdadd" id="btDadd"><span class="lbl">빠진 요일보스 처치 추가</span><select id="btAddB" aria-label="보스"><option value="">보스 선택</option>${vis.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select>
     <input type="time" id="btAddT" step="60" value="${day === today ? BX.hmStr(Date.now()) : '12:00'}" aria-label="처치 시각"><button class="btn" data-act="bt-dadd">추가하고 참여자 체크</button></div>`;
   if(!mem.length) return nav + `<div class="empty" style="padding:14px 16px">길드원 명단이 비어 있습니다 — 아래 [길드원 명단 편집]에서 ${btAdmin() ? '먼저 추가하세요' : '운영진이 먼저 추가해야 합니다'}</div>` + add;
-  if(!cuts.length) return nav + `<div class="empty" style="padding:22px 16px">${day} 처치 기록이 없습니다 — 타이머 탭에서 [컷]하면 여기에 생깁니다</div>` + add;
+  if(!cuts.length) return nav + `<div class="empty" style="padding:22px 16px">${day} 요일보스 처치 기록이 없습니다 — 타이머 탭에서 요일보스를 [컷]하면 여기에 생깁니다 (참여 체크는 요일보스만 합니다)</div>` + add;
   const cnt = id => cuts.filter(c => c.part.includes(id)).length;
   const sel = cuts.find(c => c.k === BTS.dk), si = cuts.indexOf(sel), b = BTD.by.get(sel.b), n = pn(sel), ro = btRO(sel.t), dis = ro ? ' disabled' : '', q = String(BTS.dq || '').trim();
   const nextTodo = todo.find(c => c.t > sel.t) || todo[0];
@@ -3292,7 +3293,7 @@ function btDayTab(){
   const board = `<div class="dkb" id="btDkb"><div class="dkstep">① 처치 고르기 → ② 참여한 이름 누르기 <b>(바로 저장)</b><span class="ml"> → ③ 다음 처치</span></div>
       <div class="dkh"><button class="btchip" data-act="bt-ksel" data-c="${esc((cuts[si - 1] || {}).k || '')}"${si ? '' : ' disabled'} aria-label="이전 처치">‹ 이전</button>
         <span class="ix">${si + 1}<small>/${cuts.length}</small></span><b class="t">${BX.hmStr(sel.t)}</b>${b?.img ? `<img class="bimg" src="${esc(b.img)}" alt="" width="40" height="40">` : ''}
-        <span class="nmw"><b class="n">${esc(btNm(b))}</b><span class="ty">${b ? (b.type === 'week' ? '요일보스 · 요일보스 참여로 셈' : BT_ENDING[b.type] + ' 보스 · 그 외 보스 참여로 셈') : ''}</span></span>
+        <span class="nmw"><b class="n">${esc(btNm(b))}</b><span class="ty">${b ? '요일보스 · 분배 요일보스 몫으로 셈' : ''}</span></span>
         <span class="sp"></span><span class="cnt">참여 <b>${n}</b>/${mem.length}명</span>
         <button class="btchip" data-act="bt-ksel" data-c="${esc((cuts[si + 1] || {}).k || '')}"${si < cuts.length - 1 ? '' : ' disabled'} aria-label="다음 처치">다음 ›</button>
         ${nextTodo && nextTodo.k !== sel.k ? `<button class="btchip on nx" data-act="bt-ksel" data-c="${esc(nextTodo.k)}">다음 미체크 ›</button>` : ''}</div>
@@ -3359,18 +3360,18 @@ function btWeekTab(){
         return `<td class="bt-c bt-dc${k ? ' on' : ''}" data-act="bt-goday" data-v="${BX.ymd(d)}" title="${esc(m.n)} ${BX.mdStr(d)} 참여 ${k}/${tot}">${k ? k : (tot ? '<span class="sub">0</span>' : '')}</td>`; }).join('')}<td class="bt-sum bt-sx">${n ? n : '<span class="sub">-</span>'}</td></tr>`; }).join('');
     F = `<tr class="bt-tot"><td class="l bt-nm">처치 수</td>${days.map((d, i) => `<td class="bt-sum">${cuts.filter(c => dayOf(c.t) === i).length || ''}</td>`).join('')}<td class="bt-sum bt-sx">${cuts.length}</td></tr>`;
   }
-  return `${btPeriodCtrls()}${mem.length && cuts.length ? btRank(mem, id => cnt.get(id) || 0, cuts.length, `${p.from.slice(5)} ~ ${p.to.slice(5)} 참여 순위`) : ''}<div class="ctrls btf"><span class="lbl">보스</span>${seg('bt-pk', BTS.pk, [['all', '전체'], ['week', '요일보스'], ['other', '그 외']])}
+  return `${btPeriodCtrls()}${mem.length && cuts.length ? btRank(mem, id => cnt.get(id) || 0, cuts.length, `${p.from.slice(5)} ~ ${p.to.slice(5)} 참여 순위`) : ''}<div class="ctrls btf"><span class="lbl">요일보스만</span>
     <input class="q" data-in="bt-pq" value="${esc(BTS.pq)}" placeholder="길드원 이름 · 초성" style="width:160px">
     <span class="lbl">정렬</span><select data-ch="bt-psort" aria-label="길드원 정렬">${[['list', '명단 순서'], ['name', '이름순'], ['most', '참여 많은 순'], ['least', '참여 적은 순']].map(([v, l]) => `<option value="${v}"${BTS.ps === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
     <button class="btchip${BTS.p0 ? ' on' : ''}" data-act="bt-p0" aria-pressed="${BTS.p0 ? 'true' : 'false'}">참여 없는 길드원 숨기기${zero ? ` (${zero}명)` : ''}</button>
     <span class="sp"></span><button class="btchip" data-act="bt-pcopy">엑셀 붙여넣기용 복사</button><button class="btchip" data-act="bt-pcsv">CSV 저장</button></div>
     ${mem.length && cuts.length ? `<div class="btfc"><span>처치 <b>${nf(cuts.length)}</b>건 · 길드원 <b>${nf(view.length)}</b>${view.length !== mem.length ? ` / ${nf(mem.length)}` : ''}명</span><span class="sp"></span><span>${BTS.pm === 'date' ? '칸 · 날짜를 누르면 그 날 기록에서 체크' : '칸 = 눌러서 참여 / 해제 · 열 머리 = 시각 · 참여자 수정'}${lock ? ' · <b style="font-family:inherit;font-size:inherit;color:var(--amb)">정산 확정된 기간은 잠김</b>' : ''}</span></div>
       <div class="tbl bt-tbl bt-scr" style="margin:0;border:0"><table class="bt-t"><thead><tr><th class="l bt-nm">길드원</th>${H}<th class="bt-sx">합계</th></tr></thead><tbody>${Bd || `<tr><td class="l bt-nm sub">맞는 길드원 없음</td><td colspan="${cuts.length + 1}"></td></tr>`}${F}</tbody></table></div>`
-      : `<div class="empty" style="padding:14px 16px">${!mem.length ? '길드원 명단이 비어 있습니다 — 아래 [길드원 명단 편집]에서 추가하세요' : '이 기간에 처치 기록이 없습니다 (타이머 탭에서 컷)'}</div>`}`;
+      : `<div class="empty" style="padding:14px 16px">${!mem.length ? '길드원 명단이 비어 있습니다 — 아래 [길드원 명단 편집]에서 추가하세요' : '이 기간에 요일보스 처치 기록이 없습니다 (타이머 탭에서 컷)'}</div>`}`;
 }
 
-/* ---------- 다이아 분배 탭 (v1.9.15): 판매 내역 장부(운영진만 입력) → 판매 합계(금고 뗀 뒤)의 요일보스 참여 50% · 그 외 보스 참여 25%(설정에서 바꿈, 각자 몫은 참여 횟수 비례)
-   남는 25% 는 썰자 · 기타 몫 — 사람마다 다이아를 직접 입력 */
+/* ---------- 다이아 분배 탭 (v1.9.23): 판매 합계(금고 뗀 뒤) → 요일보스 참여 50%(참여 횟수 비례) · 썰자 · 기타 25%(사람마다 직접 입력) · 길드원 전체 25%(명단 인원 똑같이)
+   저장 키: shWk = 요일보스 %, shOt = 길드원 전체 %, 썰자 · 기타 = 나머지. 일반 · 공허 보스 참여는 분배에 쓰지 않음 */
 function btShares(){ const n = k => { const v = Number(bset(k, NaN)); return Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : null; };
   const wk = n('shWk') ?? 50, ot0 = n('shOt') ?? 25, ot = Math.min(ot0, 100 - wk);
   return {wk, ot, pw: wk, po: ot, pd: 100 - wk - ot, cut: ot0 > ot}; }
@@ -3399,9 +3400,9 @@ function btDiaData(){
 function btDiaTable(d){
   const nm = new Map(d.mem.map(m => [m.id, m.n])), rows = d.r.rows.slice().sort((a, b) => b.total - a.total || (nm.get(a.id) || '').localeCompare(nm.get(b.id) || '', 'ko'));
   const S = d.r.sum, sum = k => d.r.rows.reduce((q, x) => q + x[k], 0);
-  return [['순위', '길드원', '받을 다이아', `요일보스 몫(${d.sh.pw}%)`, `그 외 몫(${d.sh.po}%)`, '썰자', d.etn, '요일보스 참여', '그 외 참여'], ...rows.map((x, i) => [i + 1, nm.get(x.id) || '', x.total, x.a, x.g, x.se, x.et, x.wk, x.oc]),
-    ['', '합계', S.paid, sum('a'), sum('g'), S.totSe, S.totEt, S.totWk, S.totOc],
-    ['', '판매 합계', S.total], ['', '길드 금고', S.vault], ['', `썰자 · ${d.etn} 몫(${d.sh.pd}%)`, S.dPool], ['', `썰자 · ${d.etn} 직접 지급`, S.direct], ['', '잔여(이월)', S.rem]];
+  return [['순위', '길드원', '받을 다이아', `요일보스 몫(${d.sh.pw}%)`, '썰자', d.etn, `전체 분배(${d.sh.po}%)`, '요일보스 참여'], ...rows.map((x, i) => [i + 1, nm.get(x.id) || '', x.total, x.a, x.se, x.et, x.g, x.wk]),
+    ['', '합계', S.paid, sum('a'), S.totSe, S.totEt, sum('g'), S.totWk],
+    ['', '판매 합계', S.total], ['', '길드 금고', S.vault], ['', `썰자 · ${d.etn} 몫(${d.sh.pd}%)`, S.dPool], ['', `길드원 전체 몫(${d.sh.po}%)`, S.gPool], ['', `썰자 · ${d.etn} 직접 지급`, S.direct], ['', '잔여(이월)', S.rem]];
 }
 // 판매 아이템 검색: 드랍 DB(게임 아이템 이름)에서 고르기 — 없는 이름도 그대로 적을 수 있음
 let BTSLQ = 0;
@@ -3447,25 +3448,25 @@ function btDiaTab(){
         <span class="v"><span class="diaw"><input class="dia" data-ch="bt-dir" data-k="e" data-m="${esc(m.id)}" data-in="bt-comma" inputmode="numeric" value="${dv(m.id, 'et')}" placeholder="0" aria-label="${esc(m.n)} ${esc(d.etn)} 다이아"${dis}><span>다이아</span></span></span>
         <span class="v s">${x ? `<b class="dg">${nf((x.se || 0) + (x.et || 0))}</b>` : '<span class="sub">-</span>'}</span></div>`; }).join('') || '<div class="sub" style="padding:10px 12px">맞는 길드원이 없습니다</div>'}
       <div class="dxr tot"><span class="n">합계</span><span class="v"><span class="tv">${nf(S.totSe)}</span></span><span class="v"><span class="tv">${nf(S.totEt)}</span></span><span class="v s"><b class="dg">${nf(S.direct)}</b></span></div></div>
-      ${S.over ? `<div class="btwarn">썰자 · ${esc(d.etn)} 지급 합계(${nf(S.direct)})가 썰자 · ${esc(d.etn)} 몫(${d.sh.pd}% = ${nf(S.dPool)})보다 ${nf(S.direct - S.dPool)} 많습니다 — 요일보스 · 그 외 몫은 그대로이고 잔여가 그만큼 줄어듭니다</div>` : `<div class="hint2" style="padding:6px 16px">썰자 · ${esc(d.etn)} 몫(${d.sh.pd}%) ${nf(S.dPool)} 중 입력 ${nf(S.direct)} · 남은 ${nf(S.dPool - S.direct)} (쓰지 않으면 잔여로 이월)</div>`}`
+      ${S.over ? `<div class="btwarn">썰자 · ${esc(d.etn)} 지급 합계(${nf(S.direct)})가 썰자 · ${esc(d.etn)} 몫(${d.sh.pd}% = ${nf(S.dPool)})보다 ${nf(S.direct - S.dPool)} 많습니다 — 요일보스 · 전체 분배 몫은 그대로이고 잔여가 그만큼 줄어듭니다</div>` : `<div class="hint2" style="padding:6px 16px">썰자 · ${esc(d.etn)} 몫(${d.sh.pd}%) ${nf(S.dPool)} 중 입력 ${nf(S.direct)} · 남은 ${nf(S.dPool - S.direct)} (쓰지 않으면 잔여로 이월)</div>`}`
     : '<div class="empty" style="padding:14px 16px">길드원 명단이 비어 있습니다 — [참여도] 탭에서 추가하세요</div>';
-  const isZ = x => !x.wk && !x.oc && !x.total, nz = d.r.rows.filter(isZ).length;
+  const isZ = x => !x.wk && !x.total, nz = d.r.rows.filter(isZ).length;
   const rows = d.r.rows.filter(x => !BTS.d0 || !isZ(x)), ko = (a, b) => (nm.get(a.id) || '').localeCompare(nm.get(b.id) || '', 'ko');
-  rows.sort(BTS.ds === 'name' ? ko : BTS.ds === 'part' ? (a, b) => (b.wk + b.oc) - (a.wk + a.oc) || ko(a, b) : BTS.ds === 'score' ? (a, b) => (b.se + b.et) - (a.se + a.et) || ko(a, b) : (a, b) => b.total - a.total || ko(a, b));
+  rows.sort(BTS.ds === 'name' ? ko : BTS.ds === 'part' ? (a, b) => b.wk - a.wk || ko(a, b) : BTS.ds === 'score' ? (a, b) => (b.se + b.et) - (a.se + a.et) || ko(a, b) : (a, b) => b.total - a.total || ko(a, b));
   const num = v => v ? nf(v) : '<span class="sub">-</span>';
   const pool = (l, v, n) => `<div><span>${l}</span><b>${nf(v)}</b><small>${n}</small></div>`;
-  const pools = `<div class="btpool">${pool(`요일보스 참여 몫 ${d.sh.pw}%`, S.aPool, `요일보스 참여 ${nf(S.totWk)}회로 나눔`)}${pool(`그 외 보스 참여 몫 ${d.sh.po}%`, S.gPool, `그 외 보스 참여 ${nf(S.totOc)}회로 나눔`)}${pool(`썰자 · ${esc(d.etn)} 몫 ${d.sh.pd}%`, S.dPool, `썰자 ${nf(S.totSe)} · ${esc(d.etn)} ${nf(S.totEt)} 입력 · ${S.over ? `<span style="color:var(--amb)">${nf(S.direct - S.dPool)} 초과</span>` : `남은 ${nf(S.dPool - S.direct)}`}`)}${S.vault ? pool('길드 금고', S.vault, `${Math.round(d.vault * 100)}% 먼저 뗌`) : ''}</div>`;
-  const res = `${pools}<div class="ctrls btf"><span class="lbl">정렬</span><select data-ch="bt-dsort" aria-label="결과 정렬">${[['total', '받을 다이아 많은 순'], ['name', '이름순'], ['part', '참여 많은 순'], ['score', '썰자 · 기타 많은 순']].map(([v, l]) => `<option value="${v}"${BTS.ds === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+  const pools = `<div class="btpool">${pool(`요일보스 참여 몫 ${d.sh.pw}%`, S.aPool, `요일보스 참여 ${nf(S.totWk)}회로 나눔`)}${pool(`썰자 · ${esc(d.etn)} 몫 ${d.sh.pd}%`, S.dPool, `썰자 ${nf(S.totSe)} · ${esc(d.etn)} ${nf(S.totEt)} 입력 · ${S.over ? `<span style="color:var(--amb)">${nf(S.direct - S.dPool)} 초과</span>` : `남은 ${nf(S.dPool - S.direct)}`}`)}${pool(`길드원 전체 몫 ${d.sh.po}%`, S.gPool, `${nf(S.nMem)}명 × ${nf(S.gEach)} 똑같이`)}${S.vault ? pool('길드 금고', S.vault, `${Math.round(d.vault * 100)}% 먼저 뗌`) : ''}</div>`;
+  const res = `${pools}<div class="ctrls btf"><span class="lbl">정렬</span><select data-ch="bt-dsort" aria-label="결과 정렬">${[['total', '받을 다이아 많은 순'], ['name', '이름순'], ['part', '요일보스 참여 많은 순'], ['score', '썰자 · 기타 많은 순']].map(([v, l]) => `<option value="${v}"${BTS.ds === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
       <button class="btchip${BTS.d0 ? ' on' : ''}" data-act="bt-d0" aria-pressed="${BTS.d0 ? 'true' : 'false'}">받을 것 없는 사람 숨기기${nz ? ` (${nz}명)` : ''}</button>
       <span class="sp"></span><button class="btchip" data-act="bt-dcopy">결과 복사</button><button class="btchip" data-act="bt-dcsv">CSV 저장</button></div>
-    ${rows.length ? `<div class="tbl" style="margin:0;border:0"><table class="rk drt btres"><tr><th>순위</th><th class="l">길드원</th><th class="tot">받을 다이아</th><th>요일보스 몫</th><th>그 외 몫</th><th>썰자</th><th>${esc(d.etn)}</th><th class="hide-s">요일보스 참여</th><th class="hide-s">그 외 참여</th></tr>
-      ${rows.map((x, i) => `<tr${isZ(x) ? ' class="z"' : ''}><td class="sub">${i + 1}</td><td class="l">${esc(nm.get(x.id) || '')}</td><td class="tot"><b class="dg">${nf(x.total)}</b></td><td>${num(x.a)}</td><td>${num(x.g)}</td><td>${num(x.se)}</td><td>${num(x.et)}</td><td class="hide-s sub">${num(x.wk)}</td><td class="hide-s sub">${num(x.oc)}</td></tr>`).join('')}</table></div>` : '<div class="empty" style="padding:14px 16px">나눌 대상이 없습니다 — 참여 기록과 판매 내역을 입력하세요</div>'}
+    ${rows.length ? `<div class="tbl" style="margin:0;border:0"><table class="rk drt btres"><tr><th>순위</th><th class="l">길드원</th><th class="tot">받을 다이아</th><th>요일보스 몫</th><th>썰자</th><th>${esc(d.etn)}</th><th>전체 분배</th><th class="hide-s">요일보스 참여</th></tr>
+      ${rows.map((x, i) => `<tr${isZ(x) ? ' class="z"' : ''}><td class="sub">${i + 1}</td><td class="l">${esc(nm.get(x.id) || '')}</td><td class="tot"><b class="dg">${nf(x.total)}</b></td><td>${num(x.a)}</td><td>${num(x.se)}</td><td>${num(x.et)}</td><td>${num(x.g)}</td><td class="hide-s sub">${num(x.wk)}</td></tr>`).join('')}</table></div>` : '<div class="empty" style="padding:14px 16px">나눌 대상이 없습니다 — 참여 기록과 판매 내역을 입력하세요</div>'}
     <div class="bttot"><div><span>판매 합계</span><b>${nf(S.total)}</b></div><div><span>지급 합계</span><b>${nf(S.paid)}</b></div><div><span>길드 금고</span><b>${nf(S.vault)}</b></div><div><span>잔여 (이월)</span><b class="${S.rem < 0 ? 'bad' : ''}">${nf(S.rem)}</b></div>
       <div class="lk">${adm ? `<button class="btn${lock ? '' : ' pri'}" data-act="bt-lock">${lock ? '정산 확정 풀기' : '정산 확정'}</button>${lock ? '<span class="sub">확정 뒤에도 운영진은 고칠 수 있습니다</span>' : ''}` : `<span class="sub">${lock ? '정산 확정됨' : '정산 확정은 운영진만'}</span>`}</div></div>`;
-  return `${btPeriodCtrls()}<div class="ctrls btpv"><span class="sub">판매 합계${d.vault ? ' − 금고' : ''} → 요일보스 ${d.sh.pw}% · 그 외 ${d.sh.po}% · 썰자 · ${esc(d.etn)} ${d.sh.pd}%(직접 입력)</span><span class="sp"></span>${btResetBtn('dia', '보고 있는 기간의 판매 내역 · 썰자 · 기타 지급을 모두 지움')}</div>${btAdminNote()}${steps}
-    <div class="sec" id="btS1"><span class="stn">1</span>판매 내역 <small>거래소에서 판 아이템과 받은 다이아(수수료 뺀 실수령) · 이 기간 처치 ${nf(d.cuts.length)}건(요일보스 ${nf(S.nWk)} · 그 외 ${nf(S.nOt)})</small></div>${form}${list}
+  return `${btPeriodCtrls()}<div class="ctrls btpv"><span class="sub">판매 합계${d.vault ? ' − 금고' : ''} → 요일보스 참여 ${d.sh.pw}% · 썰자 · ${esc(d.etn)} ${d.sh.pd}%(직접 입력) · 길드원 전체 ${d.sh.po}%</span><span class="sp"></span>${btResetBtn('dia', '보고 있는 기간의 판매 내역 · 썰자 · 기타 지급을 모두 지움')}</div>${btAdminNote()}${steps}
+    <div class="sec" id="btS1"><span class="stn">1</span>판매 내역 <small>거래소에서 판 아이템과 받은 다이아(수수료 뺀 실수령) · 이 기간 요일보스 처치 ${nf(S.nWk)}건</small></div>${form}${list}
     <div class="sec" id="btS2"><span class="stn">2</span>썰자 · ${esc(d.etn)} 지급 <small>사람마다 줄 다이아를 직접 입력 — 판매 합계의 ${d.sh.pd}%(${nf(S.dPool)}) 안에서 나갑니다${adm && !ro ? ` · '${esc(d.etn)}' 칸 이름은 눌러서 바꿀 수 있어요` : ''}</small></div>${dir}
-    <div class="sec" id="btS3"><span class="stn">3</span>분배 결과 <small>판매 합계${S.vault ? ' − 금고' : ''} ${nf(S.total - S.vault)} → 요일보스 참여 ${d.sh.pw}% = ${nf(S.aPool)} · 그 외 보스 참여 ${d.sh.po}% = ${nf(S.gPool)} · 썰자 · ${esc(d.etn)} ${d.sh.pd}% = ${nf(S.dPool)} (각자 몫은 참여 횟수 비례, 내림) · 비율은 [설정]에서</small></div>${res}`;
+    <div class="sec" id="btS3"><span class="stn">3</span>분배 결과 <small>판매 합계${S.vault ? ' − 금고' : ''} ${nf(S.total - S.vault)} → 요일보스 참여 ${d.sh.pw}% = ${nf(S.aPool)}(참여 횟수 비례) · 썰자 · ${esc(d.etn)} ${d.sh.pd}% = ${nf(S.dPool)}(직접 입력) · 길드원 전체 ${d.sh.po}% = ${nf(S.gPool)}(${nf(S.nMem)}명 똑같이) · 내림 · 비율은 [설정]에서</small></div>${res}`;
 }
 
 /* ---------- 설정 탭 */
@@ -3497,11 +3498,11 @@ function btSetTab(){
       <span class="lbl">알림 시점</span>${[10, 5, 1].map(n => `<label class="bthk"><input type="checkbox" data-ch="bt-step" value="${n}" ${(BCFG.steps || []).includes(n) ? 'checked' : ''}> ${n}분 전</label>`).join('')}
       <button class="btchip" data-act="bt-scrtest">시험해 보기</button></div>
       <p class="hint2">이 사이트를 열어 두면(다른 메뉴를 보고 있어도) 젠 10 · 5 · 1분 전에 화면을 깜빡이고 가운데에 알림 창을 띄웁니다. 위 '젠 알림'(브라우저 알림)과 따로 켜고 끕니다.</p>`)
-    + (() => { const sh = btShares(); return sec('ratio', true, '분배 비율', `요일보스 ${sh.pw}% · 그 외 ${sh.po}% · 썰자 · 기타 ${sh.pd}%(직접 입력) · 금고 ${esc(bset('vault', 0))}%`, `${lockNote}
-      <p class="hint2">판매 합계(금고를 뗀 뒤)의 아래 % 만큼을 요일보스 참여 몫과 그 외 보스 참여 몫으로 정하고, 각 몫은 사람마다 참여 횟수에 비례해 나눕니다. 남는 % 는 썰자 · 기타 몫으로, [다이아 분배]에서 사람마다 직접 입력합니다(쓰지 않은 만큼은 잔여로 이월).</p>
+    + (() => { const sh = btShares(); return sec('ratio', true, '분배 비율', `요일보스 ${sh.pw}% · 썰자 · 기타 ${sh.pd}%(직접 입력) · 길드원 전체 ${sh.po}% · 금고 ${esc(bset('vault', 0))}%`, `${lockNote}
+      <p class="hint2">판매 합계(금고를 뗀 뒤)를 나눕니다 — <b>요일보스 참여</b> 몫은 요일보스 참여 횟수에 비례, <b>길드원 전체</b> 몫은 명단의 모든 길드원에게 똑같이, 남는 % 는 <b>썰자 · 기타</b> 몫으로 [다이아 분배]에서 사람마다 직접 입력합니다(쓰지 않은 만큼은 잔여로 이월). 일반 · 공허 보스 참여는 분배에 쓰지 않습니다.</p>
       <div class="ctrls"><span class="lbl">요일보스 참여</span><input data-ch="bt-sh" data-k="shWk" inputmode="numeric" value="${sh.wk}" style="width:60px;text-align:right"${dis}>
-      <span class="lbl">%</span><span class="lbl" style="margin-left:14px">그 외 보스 참여</span><input data-ch="bt-sh" data-k="shOt" inputmode="numeric" value="${sh.ot}" style="width:60px;text-align:right"${dis}>
-      <span class="lbl">%</span><b style="margin-left:6px">→ 썰자 · 기타 몫 ${sh.pd}%</b>${sh.cut ? `<span class="sub" style="color:var(--amb)">합이 100% 를 넘어 그 외 보스 참여를 ${sh.po}% 로 계산합니다</span>` : ''}</div>
+      <span class="lbl">%</span><span class="lbl" style="margin-left:14px">길드원 전체</span><input data-ch="bt-sh" data-k="shOt" inputmode="numeric" value="${sh.ot}" style="width:60px;text-align:right"${dis}>
+      <span class="lbl">%</span><b style="margin-left:6px">→ 썰자 · 기타 몫 ${sh.pd}%</b>${sh.cut ? `<span class="sub" style="color:var(--amb)">합이 100% 를 넘어 길드원 전체를 ${sh.po}% 로 계산합니다</span>` : ''}</div>
       <div class="ctrls"><span class="lbl">판매 합계에서 길드 금고로 먼저 뗄 몫</span><input data-ch="bt-vault" inputmode="numeric" value="${esc(bset('vault', 0))}" style="width:60px;text-align:right"${dis}> %</div>`); })()
     + sec('boss', false, '보스별 설정', `리젠 간격 수정 ${nResp} · 숨긴 보스 ${nHide}`, `${lockNote}
       <div class="ctrls btf"><input class="q" data-in="bt-sq" value="${esc(BTS.sq)}" placeholder="보스 이름 · 초성" style="width:160px">

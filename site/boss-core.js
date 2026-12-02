@@ -159,7 +159,7 @@ function distribute({recs, members, scores, ratio, vault, shares, direct}){
   const rows = [...row.values()];
   let vaultAmt, aPool, sPool, gPool, D = 0, over = false, dPool = 0;
   if(direct){
-    // v1.9.15: 판매 합계(금고를 뗀 뒤) R 의 wk% → 요일보스 참여, ot% → 그 외 보스 참여 (고정 %, 다시 나누지 않음)
+    // v1.9.15/1.9.23: 판매 합계(금고를 뗀 뒤) R 의 wk% → 요일보스 참여(횟수 비례), ot% → 길드원 전체(명단 인원 똑같이)
     // 남는 (100 − wk − ot)% 는 썰자 · 기타 몫 — 사람마다 직접 입력한 다이아가 이 몫에서 나감, 쓰고 남으면 잔여(이월)
     const T = A + B, pc = v => Math.max(0, Math.min(100, toInt(v)));
     vaultAmt = mulDiv(T, vb, 10000);
@@ -175,18 +175,19 @@ function distribute({recs, members, scores, ratio, vault, shares, direct}){
     vaultAmt = mulDiv(A, vb, 10000); aPool = A - vaultAmt;
     sPool = mulDiv(B, bp, 10000); gPool = mulDiv(B, 10000 - bp, 10000);
   }
+  const mset = new Set(members || []), nMem = mset.size, gEach = direct && nMem ? Math.floor(gPool / nMem) : 0;
   const totWk = rows.reduce((x, r) => x + r.wk, 0), totOc = rows.reduce((x, r) => x + r.oc, 0), totScore = rows.reduce((x, r) => x + r.score, 0);
   for(const r of rows){
     r.a = totWk ? mulDiv(aPool, r.wk, totWk) : 0;
     r.s = totScore ? mulDiv(sPool, r.score, totScore) : 0;
-    r.g = totOc ? mulDiv(gPool, r.oc, totOc) : 0;
+    r.g = direct ? (nMem && mset.has(r.id) ? gEach : 0) : totOc ? mulDiv(gPool, r.oc, totOc) : 0;   // v1.9.23 직접 입력 방식: 그 외 몫 = 길드원 전체(명단) 똑같이
     r.total = r.a + r.s + r.g + r.se + r.et;
   }
   const paid = rows.reduce((x, r) => x + r.total, 0);
   const totSe = rows.reduce((x, r) => x + r.se, 0), totEt = rows.reduce((x, r) => x + r.et, 0);
-  return {rows, sum: {A, B, total: A + B, vault: vaultAmt, aPool, sPool, gPool, totWk, totOc, totScore, totSe, totEt, direct: D, dPool, over, paid, rem: A + B - vaultAmt - paid, unpriced, nWk, nOt,
+  return {rows, sum: {A, B, total: A + B, vault: vaultAmt, aPool, sPool, gPool, totWk, totOc, totScore, totSe, totEt, direct: D, dPool, over, nMem, gEach, paid, rem: A + B - vaultAmt - paid, unpriced, nWk, nOt,
     // 몫은 있는데 받을 사람이 없어 통째로 잔여가 된 경우
-    idle: {a: aPool > 0 && !totWk, s: sPool > 0 && !totScore, g: gPool > 0 && !totOc}}};
+    idle: {a: aPool > 0 && !totWk, s: sPool > 0 && !totScore, g: gPool > 0 && (direct ? !nMem : !totOc)}}};
 }
 
 
