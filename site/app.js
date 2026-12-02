@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.20';
+const VERSION = '1.9.21';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2874,10 +2874,11 @@ function btShotView(id, src){
 const BT_LV = [['', '레벨 전체'], ['a', 'Lv. ~89'], ['b', 'Lv. 90~99'], ['c', 'Lv. 100~139'], ['d', 'Lv. 140 이상']];
 const BT_SORT = [['next', '다음 젠'], ['name', '이름'], ['lvl', '레벨'], ['map', '지역'], ['last', '최근 컷']];
 const BT_STF = [['all', '전체'], ['now', '등장 중'], ['soon', '1시간 이내'], ['today', '오늘'], ['late', '지남'], ['none', '기록 없음']];
-const BTF_DEF = {st: 'all', ty: 'all', lv: '', fav: 0, sort: 'next', dir: 1, favtop: 0, view: 'list', col: 'none'};
+const BTF_DEF = {st: 'all', ty: 'all', lv: '', fav: 0, sort: 'next', dir: 1, favtop: 0, view: 'list', col: ''};   // v1.9.21 '기록 없음' 묶음도 펼친 상태가 기본
 const BTF = pickVals(lsJson('l9bossf'), {st: ['e', BT_STF.map(x => x[0])], ty: ['e', ['all', 'time', 'week', 'chain']], lv: ['e', BT_LV.map(x => x[0])], fav: ['n', 0, 1],
   sort: ['e', BT_SORT.map(x => x[0])], dir: ['n', -1, 1], favtop: ['n', 0, 1], view: ['e', ['list', 'card']], col: ['s', 40]}, BTF_DEF);
 if(!BTF.dir) BTF.dir = 1;
+try{ if(localStorage.getItem('l9bossf.v') !== '2'){ BTF.col = BTF.col.split(',').filter(k => k && k !== 'none').join(','); localStorage.setItem('l9bossf.v', '2'); localStorage.setItem('l9bossf', JSON.stringify(BTF)); } }catch(e){}   // v1.9.21 예전 기본값(접힘)으로 저장된 기기도 한 번 펼침
 function saveBTF(){ try{ localStorage.setItem('l9bossf', JSON.stringify(BTF)); }catch(e){} }
 const BT_HOUR = 3600e3;
 function btLvBand(l){ return l == null ? '' : l < 90 ? 'a' : l < 100 ? 'b' : l < 140 ? 'c' : 'd'; }
