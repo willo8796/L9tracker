@@ -2027,3 +2027,11 @@ dialog.shv::backdrop{background:rgba(0,0,0,.8)}
 .lkb{margin-left:8px}
 .lkm{margin-right:4px;font-size:11px}
 @media (max-width:640px){ .dklk{min-width:0;flex:1 1 100%} }
+/* v1.9.28 일자별 [하루 | 기간] 버튼이 기본 .seg 의 margin-left:auto 로 줄을 오른쪽으로 밀던 것 — 왼쪽부터 */
+.btday .seg{margin-left:0;flex:0 0 auto}
+@media (max-width:640px){   /* 휴대폰: 줄바꿈 허용 — [하루|기간] 한 줄, 날짜 줄, 버튼 · 통계 줄 */
+  .btday{flex-wrap:wrap}
+  .btday .seg{flex:1 1 100%;flex-wrap:nowrap} .btday .seg>button{flex:1 1 0;padding:6px 9px}
+  .btday input[type=date]{flex:1 1 120px;min-width:120px}
+  .btday .dstat{flex:1 1 100%;white-space:normal}
+}
