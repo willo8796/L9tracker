@@ -2054,7 +2054,7 @@ body.wmode .wrap{max-width:560px;padding:8px 8px 16px}
 .wg .btqp{padding:0 12px}
 .wgf{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line2)}
 .wgf .seg{margin-left:0}
-.wgr{display:grid;grid-template-columns:36px 1fr auto 56px;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px dashed var(--line2)}
+.wgr{display:grid;grid-template-columns:36px 1fr auto 48px 52px;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px dashed var(--line2)}
 .wgr .bimg{width:36px;height:36px}
 .wgn{min-width:0}
 .wgn b{color:var(--hi);font-weight:400;margin-right:5px}
@@ -2067,3 +2067,8 @@ body.wmode .wrap{max-width:560px;padding:8px 8px 16px}
 .wgc{padding:6px 0;justify-content:center}
 .wgft{padding:10px 12px;font-size:11px}
 .btlg{margin:8px 0 0;flex-wrap:wrap} .btlg .seg{margin-left:0;flex-wrap:wrap}   /* v1.9.32 전리품 등급 고르기 */
+/* v1.9.33 위젯 [등록] */
+.wgreg{display:flex;gap:8px;padding:8px 12px 0}
+.wgreg select{flex:1;min-width:0}
+.wgr .wgc{padding:6px 0;font-size:12.5px}
+@media (max-width:420px){ .wgr{grid-template-columns:32px 1fr auto 44px 48px;gap:7px} .wgr .bimg{width:32px;height:32px} .wgt b{font-size:17px} }
