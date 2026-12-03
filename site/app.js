@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.29';
+const VERSION = '1.9.30';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -4302,10 +4302,23 @@ function setPhos(p){
 }
 
 /* ============================================================ 이벤트 */
+/* v1.9.30 초기화 · 조건 지우기 버튼: 잘못 누르지 않게 확인 창 (이미 자체 확인이 있는 보스 타이머 초기화 · 경험치 초기화 등은 그대로) */
+const RESET_ASK = {
+  'my-reset': '캐릭터 화면을 초기화할까요?\n\n표시 중인 캐릭터와 최근 본 캐릭터 목록이 지워집니다.\n(추적 · 메모 기록은 그대로입니다)',
+  'g-reset': '길드 검색을 초기화할까요?\n검색어와 고른 길드가 지워집니다.',
+  'cg-reset': '필터를 초기화할까요?\n모든 소메뉴의 필터가 처음 상태로 돌아갑니다.',
+  'tr-freset': '추적 목록 필터를 초기화할까요?\n검색어 · 길드 · 서버 조건이 지워집니다.',
+  'nm-reset': '닉네임 이력 검색 조건을 모두 지울까요?',
+  'dr-reset': '드랍율 검색 조건을 모두 지울까요?',
+  'ab-reset': '검색 조건을 모두 지울까요?',
+  'bt-freset': '보스 목록 조건(상태 · 종류 · 레벨 · 즐겨찾기 · 검색어)을 모두 지울까요?',
+  'lv-wclear': '통합레벨 계산기의 입력 칸을 모두 비울까요?'
+};
 document.addEventListener('click', async ev => {
   if(!ev.target.closest('#pal')) $('#pal').classList.remove('open');
   const b = ev.target.closest('[data-act]'); if(!b) return;
   const act = b.dataset.act, k = b.dataset.k;
+  if(RESET_ASK[act] && !b.disabled && !confirm(RESET_ASK[act])) return;   // v1.9.30 초기화 · 지우기 버튼은 한 번 더 확인
   try{
     if(act === 'refresh') await doRefresh(b);
     else if(act === 'add') await openAdd(route() === 'guild' ? 'guild' : 'char');
