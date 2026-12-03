@@ -1,0 +1,21 @@
+{
+  "id": "./app.html#wg",
+  "name": "L9 보스 위젯 · 로드나인 추적기",
+  "short_name": "L9 보스",
+  "description": "로드나인 보스 타이머 위젯 — 사이트와 같은 데이터",
+  "start_url": "./app.html#wg",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#04070c",
+  "theme_color": "#04070c",
+  "lang": "ko",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "보스 타이머 (전체 화면)", "url": "./app.html#boss"},
+    {"name": "참여 체크", "url": "./app.html#boss"}
+  ]
+}

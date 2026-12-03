@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.28';
+const VERSION = '1.9.29';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2166,7 +2166,7 @@ function noData(){
   if(D.local) return blank('랭킹 · 통계 데이터가 아직 없습니다', `[갱신하기]를 누르면 전체 캐릭터 수집을 시작합니다. 월드 하나가 끝날 때마다 (약 15~25분) 바로 표시됩니다${c?.msg ? '<br>' + esc(c.msg) : ''}`);
   return blank('아직 수집된 데이터가 없습니다', '첫 수집이 끝나면 표시됩니다. 매일 12시쯤 자동으로 수집합니다');
 }
-function route(){ const r = (location.hash || '#my').slice(1); return ['my', 'guild', 'rank', 'top', 'stats', 'chg', 'names', 'drop', 'boss', 'exp', 'lvl', 'track', 'help'].includes(r) ? r : r === 'fav' ? 'track' : 'my'; }
+function route(){ const r = (location.hash || '#my').slice(1); return ['my', 'guild', 'rank', 'top', 'stats', 'chg', 'names', 'drop', 'boss', 'exp', 'lvl', 'track', 'help', 'wg'].includes(r) ? r : r === 'fav' ? 'track' : 'my'; }
 let RENDERING = null;
 /* ============================================================ 드랍율 (v1.6.0 몬스터, v1.7.0 상자 추가)
    data/drops.json — dropdb.py 로 만든 작은 파일. 몬스터 드랍 줄(d)과 상자 내용물 줄(b)을 한 줄 번호로 다룸:
@@ -3215,7 +3215,7 @@ function btScrCheck(pool, now){
 function btTick(){
   if(!BSTORE || !BTD.boss.length) return;
   const now = Date.now(), rows = btRows(now), map = new Map(rows.map(r => [r.b.id, r]));
-  if(route() === 'boss' && BTS.tab === 'timer'){
+  if((route() === 'boss' && BTS.tab === 'timer') || route() === 'wg'){
     document.querySelectorAll('[data-bt-at]').forEach(e => { const r = map.get(Number(e.dataset.btAt)); if(r) e.textContent = btRemain(r.st, now); });
     if(rows.map(r => r.b.id + btBucket(r.st, now) + r.st.state).join() !== BTSIG && !btBusy()) render();
   }
@@ -3232,7 +3232,7 @@ function btTick(){
     }
   }
   const nx = pool.filter(r => (r.st.state === 'wait' || r.st.state === 'soon') && isFinite(r.st.at)).sort((a, b) => a.st.at - b.st.at)[0];
-  document.title = nx && (BCFG.notify || route() === 'boss') ? `${BX.fmtDur(nx.st.at - now).replace(/^(\d+일 )?/, '$1')} ${nx.b.name} · ${BT_TITLE}` : BT_TITLE;
+  document.title = nx && (BCFG.notify || route() === 'boss' || route() === 'wg') ? `${BX.fmtDur(nx.st.at - now).replace(/^(\d+일 )?/, '$1')} ${nx.b.name} · ${BT_TITLE}` : BT_TITLE;
 }
 async function btBoot(){ await btLoad(); if(BTD.err) return; btStoreInit(); if(!BTI) BTI = setInterval(btTick, 1000); }
 
@@ -3552,6 +3552,35 @@ function btSetTab(){
 }
 
 /* ---------- 쪽 */
+/* ---------- v1.9.29 위젯 모드 (app.html#wg): 같은 코드 · 같은 Firebase 데이터로 보스 타이머만 작게 — 앱 설치(manifest · sw.js)로 작은 창 */
+let BTW = {n: 10, fav: 0};
+try{ Object.assign(BTW, JSON.parse(localStorage.getItem('l9wg') || '{}')); }catch(e){}
+const btwSave = () => { try{ localStorage.setItem('l9wg', JSON.stringify(BTW)); }catch(e){} };
+let BT_INSTALL = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); BT_INSTALL = e; if(route() === 'wg') render(); });
+async function pageWidget(){
+  await btLoad();
+  if(BTD.err) return blank('보스 데이터가 없습니다', esc(BTD.err));
+  btStoreInit(); if(!BTI) BTI = setInterval(btTick, 1000);
+  const now = Date.now(), all = btRows(now);
+  BTSIG = all.map(r => r.b.id + btBucket(r.st, now) + r.st.state).join();
+  const ord = {present: 0, late: 1, soon: 2, wait: 3};
+  const rows = all.filter(r => r.st.state in ord && (!BTW.fav || btFav(r.b.id)))
+    .sort((a, b) => (ord[a.st.state] < 2 ? ord[a.st.state] : 2) - (ord[b.st.state] < 2 ? ord[b.st.state] : 2) || (a.st.at || 0) - (b.st.at || 0));
+  const list = BTW.n ? rows.slice(0, BTW.n) : rows, nx = rows.find(r => r.st.state === 'wait' || r.st.state === 'soon');
+  const stl = {present: '등장 중', late: '지남', soon: '곧', wait: ''};
+  const row = r => `<div class="wgr s-${r.st.state}${btTagCls(r.b)}">${btImg(r.b)}<div class="wgn"><b>${esc(r.b.name)}</b>${btTagHtml(r.b)}<small>${r.b.map ? esc(r.b.map) : ''}</small></div>
+      <div class="wgt"><b data-bt-at="${r.b.id}">${btRemain(r.st, now)}</b><small>${stl[r.st.state] ? stl[r.st.state] + ' · ' : ''}${isFinite(r.st.at) ? BX.hmStr(r.st.at) + (BX.isToday(r.st, now) ? '' : ' ' + BX.mdStr(r.st.at)) : ''}</small></div>
+      <button class="btn${r.st.state === 'present' || r.st.state === 'late' ? ' pri' : ''} wgc" data-act="bt-cut" data-v="${r.b.id}">컷</button></div>`;
+  const inst = BT_INSTALL ? '<button class="btchip" data-act="wg-install" title="이 위젯을 앱으로 설치(작은 창)">앱 설치</button>' : '';
+  return `<section class="wg fr">
+    <div class="wgh"><b class="wgl">L9 보스</b><span class="sub">${esc(btSyncLabel())}</span><span class="sp"></span>${inst}<button class="btchip" data-act="wg-full" title="전체 사이트의 보스 타이머">전체 화면</button></div>
+    ${nx ? `<div class="wgnx">다음 젠 <b>${esc(nx.b.name)}</b> <span class="cd" data-bt-at="${nx.b.id}">${btRemain(nx.st, now)}</span> <small>${BX.hmStr(nx.st.at)}</small></div>` : ''}
+    <div class="wgq"><textarea id="btQ" data-in="bt-qc" rows="1" spellcheck="false" aria-label="빠른 컷" placeholder="빠른 컷 — ㅂㅇ ㅋ · 0049 ㄹㄹㅂ ㅋ   Enter">${esc(BTS.qc || '')}</textarea></div><div class="btqp" id="btQp"></div>
+    <div class="wgf">${seg('wg-n', String(BTW.n), [['6', '6개'], ['10', '10개'], ['20', '20개'], ['0', '전체']])}<button class="btchip${BTW.fav ? ' on' : ''}" data-act="wg-fav">★ 즐겨찾기만</button></div>
+    <div class="wgl2">${list.length ? list.map(row).join('') : `<div class="empty" style="padding:18px">${BTW.fav ? '즐겨찾기한 보스 중 ' : ''}다음 젠이 잡힌 보스가 없습니다 — 컷을 등록하면 나옵니다</div>`}</div>
+    <div class="wgft sub">컷 · 참여 · 사진 · 알림은 전체 사이트와 같은 데이터로 바로 저장됩니다 · 알림 설정은 [전체 화면] › 설정</div></section>`;
+}
 async function pageBoss(){
   await btLoad();
   if(BTD.err) return blank('보스 데이터가 없습니다', BTD.err === 'none' ? 'boss/bosses.json 이 없습니다' : esc(BTD.err));
@@ -3676,6 +3705,10 @@ async function btAct(act, b){
     case 'bt-per': BTS.per = v; if(v === 'range' && !BX.rangeOf(BTS.from, BTS.to)){ const p = BX.weekRange(Date.now(), 0); BTS.from = p.from; BTS.to = p.to; } saveBTS(); await redo(); break;
     case 'bt-fav': BCFG.fav = btFav(id) ? BCFG.fav.filter(x => x !== id) : BCFG.fav.concat([id]); BS.saveCfg(BCFG); await redo(); break;
     case 'bt-cut': btOpenCut(id); break;
+    case 'wg-n': BTW.n = Number(v) || 0; btwSave(); await redo(); break;
+    case 'wg-fav': BTW.fav = BTW.fav ? 0 : 1; btwSave(); await redo(); break;
+    case 'wg-full': { const u = 'app.html#boss'; if(matchMedia('(display-mode: standalone)').matches) window.open(u, '_blank'); else location.hash = '#boss'; break; }
+    case 'wg-install': if(BT_INSTALL){ BT_INSTALL.prompt(); try{ await BT_INSTALL.userChoice; }catch(e){} BT_INSTALL = null; await redo(); } break;
     case 'bt-cutnow': case 'bt-unk': {
       const now = Date.now(), kind = act === 'bt-cutnow' ? 'cut' : 'unk', bo = BTD.by.get(id);
       const dup = btCuts().find(c => c.b === id && c.kind === kind && now - c.t < 3 * 60e3);
@@ -3950,10 +3983,11 @@ async function render(){
       document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r));
       const na = document.querySelector('#nav a.on'), nv = $('#nav');   // 휴대폰: 선택한 메뉴가 보이도록 가로 스크롤
       if(na && nv.scrollWidth > nv.clientWidth) nv.scrollTo({left: na.offsetLeft - (nv.clientWidth - na.offsetWidth) / 2, behavior: 'smooth'});
+      document.body.classList.toggle('wmode', r === 'wg');   // v1.9.29 위젯 모드: 머리 · 메뉴 · 배경음악 숨김
       renderStatus(); renderTicker();
       let html = '';
       try{
-        html = r === 'rank' ? await pageRank() : r === 'top' ? await pageTop() : r === 'stats' ? await pageStats() : r === 'exp' ? pageExp() : r === 'lvl' ? pageLvl() : r === 'track' ? await pageTrack() : r === 'guild' ? await pageGuild() : r === 'chg' ? await pageChg() : r === 'names' ? await pageNames() : r === 'drop' ? await pageDrop() : r === 'boss' ? await pageBoss() : r === 'help' ? pageHelp() : await pageMy();
+        html = r === 'wg' ? await pageWidget() : r === 'rank' ? await pageRank() : r === 'top' ? await pageTop() : r === 'stats' ? await pageStats() : r === 'exp' ? pageExp() : r === 'lvl' ? pageLvl() : r === 'track' ? await pageTrack() : r === 'guild' ? await pageGuild() : r === 'chg' ? await pageChg() : r === 'names' ? await pageNames() : r === 'drop' ? await pageDrop() : r === 'boss' ? await pageBoss() : r === 'help' ? pageHelp() : await pageMy();
       }catch(e){ html = blank('불러오기 오류', esc(e.message || e)); }
       const focus = document.activeElement?.dataset?.in;
       const pos = focus ? document.activeElement.selectionStart : 0;
@@ -4334,7 +4368,7 @@ document.addEventListener('click', async ev => {
     else if(act === 'dr-reset'){ Object.assign(DR, {q: '', by: '', map: -1, tier: -1, gs: '', sk: '', item: -1, more: 60}); saveDR(); await render(); }
     else if(act === 'dr-sk'){ DR.sk = b.dataset.v; if(DR.sk === 'box'){ DR.map = -1; DR.tier = -1; } DR.more = 60; DR.item = -1; saveDR(); await render(); }
     else if(act === 'dr-item'){ DR.item = Number(b.dataset.v); DR.dmore = 40; saveDR(); await render(); window.scrollTo({top: ($('#main').offsetTop || 0) - 10}); }
-    else if(act.startsWith('bt-')) await btAct(act, b);
+    else if(act.startsWith('bt-') || act.startsWith('wg-')) await btAct(act, b);
     else if(act === 'dr-close'){ BTS.li = -1; if(DR.tab === 'ab') DR.abi = -1; else DR.item = -1; saveDR(); await render(); }
     else if(act === 'dr-tab'){ DR.tab = b.dataset.v; DR.q = ''; saveDR(); await render(); }
     else if(act === 'ab-item'){ DR.abi = Number(b.dataset.v); DR.dmore = 40; saveDR(); await render(); window.scrollTo({top: ($('#main').offsetTop || 0) - 10}); }
@@ -4652,3 +4686,7 @@ window.addEventListener('pageshow', e => { if(e.persisted && SEAL.on && !sealSto
     const old = D.meta?.generated; await loadMeta(); await loadQuick(); if(D.meta?.generated !== old) render();
   }, 30 * 60e3);
 })();
+
+/* v1.9.29 앱 설치(위젯 창): 서비스 워커 등록 · 설치된 위젯 창은 처음 한 번 작은 크기로 */
+try{ if('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {}); }catch(e){}
+try{ if(location.hash === '#wg' && matchMedia('(display-mode: standalone)').matches && !localStorage.getItem('l9wgsize')){ localStorage.setItem('l9wgsize', '1'); window.resizeTo(440, 820); } }catch(e){}

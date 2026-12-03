@@ -2035,3 +2035,32 @@ dialog.shv::backdrop{background:rgba(0,0,0,.8)}
   .btday input[type=date]{flex:1 1 120px;min-width:120px}
   .btday .dstat{flex:1 1 100%;white-space:normal}
 }
+/* v1.9.29 위젯 모드 (#wg) */
+body.wmode header.fr,body.wmode #bgm,body.wmode .tick,body.wmode #ticker,body.wmode .vign{display:none}
+body.wmode .wrap{max-width:560px;padding:8px 8px 16px}
+.wg{padding:0}
+.wgh{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line2)}
+.wgh .wgl{color:var(--hi);font-weight:400;letter-spacing:.08em}
+.wgh .sub{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.wgh .sp{flex:1}
+.wgnx{padding:10px 12px;border-bottom:1px solid var(--line2);font-size:13px;color:var(--dim)}
+.wgnx b{color:var(--hi);font-weight:400;margin:0 4px}
+.wgnx .cd{font-family:var(--digit);font-size:26px;color:#ffd27a;vertical-align:-3px}
+.wgnx small{color:var(--dim)}
+.wgq{padding:8px 12px 0}
+.wgq textarea{width:100%;min-height:36px;resize:vertical}
+.wg .btqp{padding:0 12px}
+.wgf{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line2)}
+.wgf .seg{margin-left:0}
+.wgr{display:grid;grid-template-columns:36px 1fr auto 56px;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px dashed var(--line2)}
+.wgr .bimg{width:36px;height:36px}
+.wgn{min-width:0}
+.wgn b{color:var(--hi);font-weight:400;margin-right:5px}
+.wgn .btg{vertical-align:1px;margin-right:3px}
+.wgn small{display:block;color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wgt{text-align:right;line-height:1.15}
+.wgt b{font-family:var(--digit);font-size:20px;font-weight:400;color:var(--hi)}
+.wgt small{display:block;font-size:11px;color:var(--dim)}
+.wgr.s-present .wgt b{color:var(--up)} .wgr.s-soon .wgt b{color:#ffd27a} .wgr.s-late .wgt b{color:var(--dn)}
+.wgc{padding:6px 0;justify-content:center}
+.wgft{padding:10px 12px;font-size:11px}
