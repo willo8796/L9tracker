@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.34';
+const VERSION = '1.9.35';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -276,6 +276,8 @@ function serverLabel(s){ return s ? `${pad2(s)}서버` : ''; }
 
 /* ------------------------------------------------------------ 공통 화면 도구 */
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 3400); }
+// v1.9.35 방금 띄운 알림 끝에 버튼 하나 (되돌리기 등) — 8초
+function toastAct(label, act){ const t = $('#toast'); if(!t.classList.contains('on')) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'btchip tact'; b.dataset.act = act; b.textContent = label; t.appendChild(b); clearTimeout(t._h); t._h = setTimeout(() => { t.classList.remove('on'); b.remove(); }, 8000); }
 // 줄바꿈 정리: ' · ' 구분점이 줄 맨 앞에 오지 않도록 앞 칸을 붙는 공백으로
 const NB = h => String(h).replace(/ · /g, '\u00a0· ');
 function showDlg(title, html, buttons, plain){
@@ -2549,6 +2551,27 @@ function btImg(b){ return b.img ? `<img class="bimg" src="${esc(b.img)}" alt="" 
 document.addEventListener('error', e => { const i = e.target; if(i && i.tagName === 'IMG' && i.classList.contains('bimg')){ const s = document.createElement('span'); s.className = 'bimg ph'; s.textContent = '?'; i.replaceWith(s); } }, true);
 
 /* ---------- 컷 기록 만들기 */
+/* ---------- v1.9.35 되돌리기: 컷 · 등록 · 수정 · 삭제 바로 전 상태를 기억했다가 [되돌리기]로 복원 (처치 · 판매 기록, 사진 연결) */
+let BTUNDO = null;   // {label, at, ops: [[섹션, 키, 이전 값 | null]]}
+function btSnap(){ const d = bd(); return {cuts: Object.assign({}, d.cuts), sales: Object.assign({}, d.sales || {}), shots: Object.assign({}, d.shots || {})}; }
+function btUndoMark(before, label){
+  const d = bd(), ops = [], live = r => r && !r.del ? r : null;
+  for(const sec of ['cuts', 'sales']){ const A = before[sec], B = d[sec] || {};
+    for(const k of new Set([...Object.keys(A), ...Object.keys(B)])) if(A[k] !== B[k] && (live(A[k]) || live(B[k]))) ops.push([sec, k, live(A[k])]); }
+  for(const [k, r] of Object.entries(d.shots || {})){ const p = before.shots[k]; if(live(p) && live(r) && p !== r) ops.push(['shots', k, p]); }   // 사진이 다른 처치로 옮겨간 것만 (지운 사진은 못 살림)
+  if(!ops.length) return;
+  BTUNDO = {label, at: Date.now(), ops}; return true;
+}
+const btUndoToast = () => { if(BTUNDO && Date.now() - BTUNDO.at < 3000) toastAct('↶ 되돌리기', 'bt-undo'); };
+function btUndoRun(){
+  const u = BTUNDO; if(!u){ toast('되돌릴 작업이 없습니다'); return false; }
+  for(const [sec, k, prev] of u.ops){
+    if(prev){ const f = Object.assign({}, prev); delete f.ts; delete f.del; BSTORE.set(sec, k, f); }
+    else if(bd()[sec]?.[k] && !bd()[sec][k].del) BSTORE.del(sec, k);
+  }
+  BTUNDO = null; toast(`되돌렸습니다 — ${u.label} 전으로`); return true;
+}
+const btUndoChip = () => BTUNDO && Date.now() - BTUNDO.at < 30 * 60e3 ? `<button class="btchip" data-act="bt-undo" title="${esc(BX.fmtAt(BTUNDO.at))}에 한 '${esc(BTUNDO.label)}'을(를) 취소하고 그 전 상태로">↶ 되돌리기 <small>${esc(BTUNDO.label)}</small></button>` : '';
 function btCutAdd(bossId, t, kind, part){
   if(btRO(t)) throw new Error('정산 확정된 기간입니다 — 설정이 아니라 [다이아 분배]에서 확정을 풀어야 합니다');
   BSTORE.set('cuts', `${bossId}_${t}`, {b: bossId, t, kind, part: part || []});
@@ -2619,6 +2642,7 @@ function btQPreview(){
 }
 async function btQRun(){
   const now = Date.now(), res = btQParse(BTS.qc, now); if(!res.length){ toast('입력한 줄이 없습니다'); return; }
+  const snap = btSnap();
   let n = 0, errs = [];
   const keep = [];
   let dup = 0; const cs = btCuts();
@@ -2628,8 +2652,9 @@ async function btQRun(){
     try{ btCutAdd(r.boss.id, r.t, r.kind, []); n++; cs.push({b: r.boss.id, t: r.t}); }catch(e){ keep.push(r.raw); errs.push(e.message); }
   }
   BTS.qc = keep.join('\n');
+  btUndoMark(snap, `빠른 컷 ${n}건`);
   await render();
-  toast(`${n}건 기록했습니다` + (dup ? ` · 이미 있는 ${dup}건 건너뜀` : '') + (keep.length ? ` · 못 알아본 ${keep.length}줄은 남겨 두었습니다` : '') + (errs.length ? ' · ' + errs[0] : ''));
+  toast(`${n}건 기록했습니다` + (dup ? ` · 이미 있는 ${dup}건 건너뜀` : '') + (keep.length ? ` · 못 알아본 ${keep.length}줄은 남겨 두었습니다` : '') + (errs.length ? ' · ' + errs[0] : '')); btUndoToast();
 }
 
 /* ---------- 젠 시각 빠른 입력 (v1.9.19): 한 줄에 '젠 시각 + 보스' — 일반(리젠) 보스만, 처치 = 젠 − 리젠 으로 기록 */
@@ -2667,6 +2692,7 @@ function btQGPreview(){
 }
 async function btQGRun(){
   const now = Date.now(), res = btQGParse(BTS.qg, now); if(!res.length){ toast('입력한 줄이 없습니다'); return; }
+  const snap = btSnap();
   let n = 0, dup = 0; const keep = [], errs = [], cs = btCuts();
   for(const r of res){
     if(!r.ok){ keep.push(r.raw); continue; }
@@ -2674,14 +2700,27 @@ async function btQGRun(){
     try{ btCutAdd(r.boss.id, r.t, 'cut', []); n++; cs.push({b: r.boss.id, t: r.t}); }catch(e){ keep.push(r.raw); errs.push(e.message); }
   }
   BTS.qg = keep.join('\n');
+  btUndoMark(snap, `젠 시각 ${n}건 등록`);
   await render();
-  toast(`젠 시각 ${n}건 등록했습니다` + (dup ? ` · 이미 있는 ${dup}건 건너뜀` : '') + (keep.length ? ` · 못 알아본 ${keep.length}줄은 남겨 두었습니다` : '') + (errs.length ? ' · ' + errs[0] : ''));
+  toast(`젠 시각 ${n}건 등록했습니다` + (dup ? ` · 이미 있는 ${dup}건 건너뜀` : '') + (keep.length ? ` · 못 알아본 ${keep.length}줄은 남겨 두었습니다` : '') + (errs.length ? ' · ' + errs[0] : '')); btUndoToast();
 }
 
 /* ---------- 컷 창 (참여자 체크 · 시각 수정 · 판매 입력) */
 function btLastPart(bossId, exceptKey, before){
   const cs = btCuts().filter(c => c.kind === 'cut' && c.k !== exceptKey && c.t < before).sort((a, b) => b.t - a.t);
   return (cs.find(c => c.b === bossId) || cs[0] || {part: []}).part;
+}
+// v1.9.35 [등록] 창 맨 위: 이 보스의 최근 기록 (처치 · 젠 시각 + 등록한 때) — 잘못 누른 것 확인 · 지우기 · 그 기록 열기
+function btHistHtml(bossId, curKey){
+  const b = BTD.by.get(bossId), cs = btCuts().filter(c => c.b === bossId).sort((x, y) => y.t - x.t), list = cs.slice(0, 6);
+  if(!list.length) return '';
+  const resp = b && b.type === 'time' ? btResp(b) : 0;
+  const row = (c, i) => { const ro = btRO(c.t) || c.lk, cur = c.k === curKey, miss = c.kind === 'miss' || c.kind === 'unk';
+    return `<li class="${cur ? 'cur' : ''}${i === 0 ? ' last' : ''}"><span class="ht"><b>${esc(BX.fmtAt(c.t))}</b> ${miss ? '미확인' : '처치'}${resp && !miss ? ` <small>→ 젠 ${esc(BX.fmtAt(c.t + resp * 60e3))}</small>` : ''}</span>
+      <span class="hm sub">${c.ts ? '등록 ' + esc(BX.fmtAt(c.ts)) : ''}${miss ? '' : ` · 참여 ${c.part.length}명`}${c.lk ? ' · 잠김' : ''}${cur ? ' · <b>지금 고치는 기록</b>' : ''}</span>
+      <span class="hb">${cur ? '' : `<button type="button" class="btchip" data-act="bt-cedit" data-k="${esc(c.k)}"${ro ? ' disabled' : ''}>열기</button>`}<button type="button" class="btchip del" data-act="bt-hdel" data-k="${esc(c.k)}"${i === 0 ? ' data-last="1"' : ''}${ro ? ' disabled' : ''}>${i === 0 && cs.length > 1 ? '지우고 이전으로' : '삭제'}</button></span></li>`; };
+  return `<details class="cstep bthist" open><summary class="csh"><b>이 보스 최근 기록</b><span class="sub">${cs.length}건 · 최신순 — 잘못 눌렀으면 맨 위 기록을 [지우고 이전으로]</span></summary>
+    <ul>${list.map(row).join('')}</ul>${cs.length > list.length ? `<div class="sub">… 그 전 ${cs.length - list.length}건은 참여도 › 일자별에서</div>` : ''}${btUndoChip()}</details>`;
 }
 function btOpenCut(bossId, key, presetT){
   const ex = key ? bd().cuts[key] : null, b = BTD.by.get(bossId), now = Date.now(), sale = key ? btSale(key) : null;
@@ -2692,7 +2731,7 @@ function btOpenCut(bossId, key, presetT){
   const kind = ex ? ex.kind : 'cut', resp = b && b.type === 'time' ? btResp(b) : 0;
   BDLG = {b: bossId, key, kind, resp, add: [], rm: new Set()};
   $('#bTitle').innerHTML = `${esc(btNm(b))} <small>${ex ? (kind === 'miss' || kind === 'unk' ? '미확인 기록 고치기' : '처치 기록 고치기') : '처치 등록'}</small>`;
-  $('#bBody').innerHTML = `
+  $('#bBody').innerHTML = btHistHtml(bossId, key) + `
     <div class="cstep"><div class="csh"><i>1</i><b>${kind === 'miss' || kind === 'unk' ? '미확인 표시한 시각' : '처치 시각'}</b><span class="sub">실제로 잡은 시각으로 바꿀 수 있습니다</span></div>
       <div class="ctxt"><input id="btTx" data-in="bt-tx" autocomplete="off" placeholder="시간 직접 입력 — 예: 0049 · 00:49 · 어제 2350 · 12/01 2130" aria-label="시간 직접 입력"><span id="btTxM" class="sub">글자로 쓰거나, 아래 날짜 · 시각 칸을 눌러 고르세요</span></div>
       <div class="ctime"><input type="date" id="btTd" data-ch="bt-ct" value="${BX.ymd(t)}" aria-label="날짜"><input type="time" id="btTt" data-ch="bt-ct" value="${BX.hmStr(t)}" step="60" aria-label="시각">
@@ -2708,7 +2747,7 @@ function btOpenCut(bossId, key, presetT){
       <div class="shg" id="btShD"></div></div>
     `}`;
   $('#bFoot').innerHTML = `<button class="btn" value="cancel">취소</button>${ex ? '<button type="button" class="btn" data-act="bt-cdel">기록 삭제</button>' : ''}<button type="button" class="btn pri" data-act="bt-csave">저장</button>`;
-  $('#dlgB').showModal();
+  if(!$('#dlgB').open) $('#dlgB').showModal();
   btNxShow(); btDlgShots(); $('#btShD')?.setAttribute('data-drop', 'dlg');
 }
 // '0049' · '00:49' · '어제 2350' · '12/01 2130' · '2026-12-01 21:30' → 시각 (날짜를 안 쓰면 오늘, 앞으로 5분 넘으면 어제)
@@ -2755,13 +2794,15 @@ function btCutSave(){
   const part = [...document.querySelectorAll('#bBody .bck input:checked')].map(i => i.value);
   const {b, key, kind} = BDLG;
   if(btRO(t)){ toast('정산 확정된 기간입니다'); return; }
-  const nk = `${b}_${t}`;
+  const nk = `${b}_${t}`, snap = btSnap();
   if(key && nk !== key){ const s = btSale(key); BSTORE.del('cuts', key); if(s){ BSTORE.del('sales', key); BSTORE.set('sales', nk, {item: s.item, dia: s.dia, wk: s.wk}); }
     for(const sh of btShotsOf(key)) BSTORE.set('shots', sh.id, {c: nk, w: sh.w, h: sh.h, z: sh.z}); }   // 사진은 처치 기록을 따라감
   BSTORE.set('cuts', nk, {b, t, kind, part});
   const add = BDLG.add || [], rm = [...(BDLG.rm || [])];
   for(const id of rm) btShotDel(id);
+  btUndoMark(snap, `${btNm(BTD.by.get(b))} ${key ? '기록 수정' : (kind === 'miss' || kind === 'unk' ? '미확인 등록' : '컷')}`);
   $('#dlgB').close(); toast(`${btNm(BTD.by.get(b))} ${BX.fmtAt(t)} ${kind === 'miss' || kind === 'unk' ? '미확인' : '처치'} 기록${kind === 'miss' || kind === 'unk' ? '' : ` · 참여 ${part.length}명`}${add.length ? ` · 사진 ${add.length}장 올리는 중` : ''}`); render();
+  btUndoToast();
   if(add.length && kind === 'cut') btShotSave(nk, add);
 }
 
@@ -3042,7 +3083,7 @@ function btResetBtn(scope, title){ const lb = scope === 'timer' ? '타이머 초
 function btTimerTop(){
   const tr = btTReset();
   return `<div class="ctrls btpv btvt"><span class="lbl">보기</span>${seg('bt-tv', BTS.tv, [['all', '전체 보기'], ['day', '날짜별 보기']])}<span class="sp"></span>
-    ${tr ? `<span class="sub rstn">${BX.fmtAt(tr)}에 초기화함 (그 뒤에 등록한 기록은 반영) <button class="btchip" data-act="bt-rst-undo">되돌리기</button></span>` : ''}${btResetBtn('timer', '모든 보스를 기록 없음으로 (처치 · 참여 · 사진 기록은 남음)')}</div>`;
+    ${tr ? `<span class="sub rstn">${BX.fmtAt(tr)}에 초기화함 (그 뒤에 등록한 기록은 반영) <button class="btchip" data-act="bt-rst-undo">되돌리기</button></span>` : ''}${btUndoChip()}${btResetBtn('timer', '모든 보스를 기록 없음으로 (처치 · 참여 · 사진 기록은 남음)')}</div>`;
 }
 /* ---------- 타이머 › 날짜별 보기 (v1.9.8): 고른 날의 처치 기록 + 요일보스 일정 + 시간 보스 예상 젠을 시각순으로 */
 function btTDayKey(){ return /^\d{4}-\d{2}-\d{2}$/.test(BTS.tday || '') ? BTS.tday : BX.ymd(Date.now()); }
@@ -3607,7 +3648,7 @@ async function pageWidget(){
   return `<section class="wg fr">
     <div class="wgh"><b class="wgl">L9 보스</b><span class="sub">${esc(btSyncLabel())}</span><span class="sp"></span>${inst}<button class="btchip wgbgm${BG.playing && !BG.muted ? ' on' : ''}" id="wgBgm" data-act="bgm-play" title="배경음악 재생 / 일시정지 (전체 사이트와 같은 재생목록 · 음량)">${wgBgmLabel()}</button><button class="btchip" data-act="bgm-next" title="배경음악 다음 곡" aria-label="다음 곡">⏭</button><button class="btchip" data-act="wg-full" title="전체 사이트의 보스 타이머">전체 화면</button></div>
     ${nx ? `<div class="wgnx">다음 젠 <b>${esc(nx.b.name)}</b> <span class="cd" data-bt-at="${nx.b.id}">${btRemain(nx.st, now)}</span> <small>${BX.hmStr(nx.st.at)}</small></div>` : ''}
-    <div class="wgq"><textarea id="btQ" data-in="bt-qc" rows="1" spellcheck="false" aria-label="빠른 컷" placeholder="빠른 컷 — ㅂㅇ ㅋ · 0049 ㄹㄹㅂ ㅋ   Enter">${esc(BTS.qc || '')}</textarea></div><div class="btqp" id="btQp"></div>
+    <div class="wgq"><textarea id="btQ" data-in="bt-qc" rows="1" spellcheck="false" aria-label="빠른 컷" placeholder="빠른 컷 — ㅂㅇ ㅋ · 0049 ㄹㄹㅂ ㅋ   Enter">${esc(BTS.qc || '')}</textarea></div><div class="btqp" id="btQp"></div>${BTUNDO ? `<div class="wgundo">${btUndoChip()}</div>` : ''}
     <div class="wgreg"><select id="wgRegB" aria-label="등록할 보스"><option value="">보스 골라서 등록 (처치 · 젠 시각)…</option>${[['week', '요일보스'], ['time', '일반 보스'], ['chain', '공허 보스']].map(([t, lab]) => { const bs = btVisible().filter(b => b.type === t).sort((a, b) => a.name.localeCompare(b.name, 'ko')); return bs.length ? `<optgroup label="${lab}">${bs.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select><button class="btn" data-act="wg-reg">등록</button></div>
     <div class="wgf">${seg('wg-n', String(BTW.n), [['6', '6개'], ['10', '10개'], ['20', '20개'], ['0', '전체']])}<button class="btchip${BTW.fav ? ' on' : ''}" data-act="wg-fav">★ 즐겨찾기만</button></div>
     <div class="wgl2">${list.length ? list.map(row).join('') : `<div class="empty" style="padding:18px">${BTW.fav ? '즐겨찾기한 보스 중 ' : ''}다음 젠이 잡힌 보스가 없습니다 — 컷을 등록하면 나옵니다</div>`}</div>
@@ -3659,7 +3700,7 @@ async function btAct(act, b){
     case 'bt-pk': BTS.pk = v; saveBTS(); await redo(); break;
     case 'bt-p0': BTS.p0 = BTS.p0 ? 0 : 1; await redo(); break;
     case 'bt-kdel': { const c = bd().cuts[b.dataset.c]; if(!c || c.del) break; if(btRO(c.t)){ toast('정산 확정된 기간입니다'); break; } if(btLkOf(c)){ btLkToast(); break; }
-      { const nsh = btShotsOf(b.dataset.c), what = c.kind === 'miss' || c.kind === 'unk' ? '미확인' : '처치'; if(confirm(`${btNm(BTD.by.get(c.b))} ${BX.fmtAt(c.t)} ${what} 기록을 삭제할까요?${c.kind === 'cut' ? `\n참여 체크${nsh.length ? ` · 증빙 사진 ${nsh.length}장` : ''}도 함께 지워집니다.` : ''}`)){ btCutDelete(b.dataset.c); toast('삭제했습니다'); await redo(); } } break; }
+      { const nsh = btShotsOf(b.dataset.c), what = c.kind === 'miss' || c.kind === 'unk' ? '미확인' : '처치'; if(confirm(`${btNm(BTD.by.get(c.b))} ${BX.fmtAt(c.t)} ${what} 기록을 삭제할까요?${c.kind === 'cut' ? `\n참여 체크${nsh.length ? ` · 증빙 사진 ${nsh.length}장` : ''}도 함께 지워집니다.` : ''}`)){ const snap = btSnap(); btCutDelete(b.dataset.c); btUndoMark(snap, `${btNm(BTD.by.get(c.b))} ${BX.hmStr(c.t)} 기록 삭제`); toast('삭제했습니다'); btUndoToast(); await redo(); } } break; }
     case 'bt-kselm': BTS.kselm = !BTS.kselm; BTKSEL.clear(); BTKMEM.clear(); await redo(); break;
     case 'bt-kmt': { const m = b.dataset.m; BTKMEM.has(m) ? BTKMEM.delete(m) : BTKMEM.add(m); await redo(); break; }
     case 'bt-kmall': btMembers().forEach(m => BTKMEM.add(m.id)); await redo(); break;
@@ -3676,7 +3717,7 @@ async function btAct(act, b){
       const cs = btDayCuts().filter(c => BTKSEL.has(c.k) && !btRO(c.t) && !c.lk); if(!cs.length) break;
       const np = cs.reduce((a, c) => a + c.part.length, 0), ns = cs.reduce((a, c) => a + btShotsOf(c.k).length, 0);
       if(!confirm(`고른 처치 ${cs.length}건을 삭제할까요?\n\n${cs.slice(0, 8).map(c => `· ${BX.hmStr(c.t)} ${btNm(BTD.by.get(c.b))}`).join('\n')}${cs.length > 8 ? `\n· … 외 ${cs.length - 8}건` : ''}\n\n참여 체크 ${np}개${ns ? ` · 증빙 사진 ${ns}장` : ''}도 함께 지워집니다. 되돌릴 수 없습니다.`)) break;
-      cs.forEach(c => btCutDelete(c.k)); BTKSEL.clear(); BTS.kselm = false; toast(`처치 ${cs.length}건을 삭제했습니다`); await redo(); break;
+      { const snap = btSnap(); cs.forEach(c => btCutDelete(c.k)); btUndoMark(snap, `처치 ${cs.length}건 삭제`); } BTKSEL.clear(); BTS.kselm = false; toast(`처치 ${cs.length}건을 삭제했습니다`); btUndoToast(); await redo(); break;
     }
     case 'bt-sladd': {
       if(!btAdmin()){ toast('운영진만 입력할 수 있습니다'); break; }
@@ -3771,6 +3812,16 @@ async function btAct(act, b){
     case 'bt-pall': case 'bt-pnone': document.querySelectorAll('#bBody .bck input').forEach(i => { i.checked = act === 'bt-pall'; }); btPcCount(); break;
     case 'bt-plast': { const t = btDlgT() ?? Date.now(), l = new Set(btLastPart(BDLG.b, BDLG.key, t)); document.querySelectorAll('#bBody .bck input').forEach(i => { i.checked = l.has(i.value); }); btPcCount(); if(!l.size) toast('불러올 지난 참여자가 없습니다'); break; }
     case 'bt-csave': btCutSave(); break;
+    case 'bt-undo': { const u = BTUNDO; if(!u){ toast('되돌릴 작업이 없습니다'); await redo(); break; }
+      if(!confirm(`'${u.label}' (${BX.fmtAt(u.at)})을(를) 취소하고 그 전 상태로 되돌릴까요?`)) break;
+      $('#toast').classList.remove('on'); btUndoRun(); if($('#dlgB').open) $('#dlgB').close(); await redo(); break; }
+    case 'bt-hdel': {   // v1.9.35 [등록] 창 › 이 보스 최근 기록 › 삭제 (가장 최근 기록을 지우면 타이머가 그 전 기록 기준으로)
+      const k = b.dataset.k, c = bd().cuts[k]; if(!c || c.del) break;
+      if(btRO(c.t)){ toast('정산 확정된 기간의 기록입니다'); break; } if(btLkOf(c)){ btLkToast(); break; }
+      const nsh = btShotsOf(k).length;
+      if(!confirm(`${btNm(BTD.by.get(c.b))} ${BX.fmtAt(c.t)} 기록을 지울까요?${b.dataset.last ? '\n타이머는 그 전 기록 기준으로 돌아갑니다.' : ''}${nsh ? `\n(증빙 사진 ${nsh}장도 지워지며, 되돌리기로 사진은 살아나지 않습니다)` : ''}`)) break;
+      const snap = btSnap(); btCutDelete(k); btUndoMark(snap, `${btNm(BTD.by.get(c.b))} ${BX.hmStr(c.t)} 기록 삭제`);
+      btEditOpen(c.b); toast('지웠습니다' + (b.dataset.last ? ' — 타이머가 그 전 기록 기준으로 돌아갔습니다' : '')); btUndoToast(); await redo(); break; }
     // 증빙 사진
     case 'bt-shview': btShotView(b.dataset.id); break;
     case 'bt-shpv': { const it = BDLG?.add[Number(v)]; if(it) btShotView(null, it.f); break; }
@@ -3832,8 +3883,8 @@ async function btAct(act, b){
     case 'bt-tadj': { const cur = btDlgT() ?? Date.now(); btDlgSetT(v === 'now' ? Date.now() : cur + Number(v) * 60e3); break; }
     case 'bt-nxset': { const n = BX.fromInput(`${$('#btNd').value}T${$('#btNt').value}`); if(n === null){ toast('다음 젠 시각을 확인하세요'); break; } btDlgSetT(n - BDLG.resp * 60e3); toast('처치 시각을 ' + BX.fmtAt(n - BDLG.resp * 60e3) + ' 로 맞췄습니다'); break; }
     case 'bt-cdel': {
-      if(!confirm('이 기록을 삭제할까요?')) break;
-      const nsh = btShotsOf(BDLG.key); BSTORE.del('cuts', BDLG.key); if(btSale(BDLG.key)) BSTORE.del('sales', BDLG.key); nsh.forEach(x => btShotDel(x.id)); $('#dlgB').close(); toast('삭제했습니다' + (nsh.length ? ` (사진 ${nsh.length}장 포함)` : '')); await redo(); break;
+      if(!confirm('이 기록을 삭제할까요?' + (btShotsOf(BDLG.key).length ? '\n(증빙 사진도 함께 지워지며, 되돌리기로 사진은 살아나지 않습니다)' : ''))) break;
+      const snap = btSnap(), nsh = btShotsOf(BDLG.key); BSTORE.del('cuts', BDLG.key); if(btSale(BDLG.key)) BSTORE.del('sales', BDLG.key); nsh.forEach(x => btShotDel(x.id)); $('#dlgB').close(); btUndoMark(snap, `${btNm(BTD.by.get(BDLG.b))} 기록 삭제`); toast('삭제했습니다' + (nsh.length ? ` (사진 ${nsh.length}장 포함)` : '')); btUndoToast(); await redo(); break;
     }
     // 참여도
     case 'bt-pt': {
