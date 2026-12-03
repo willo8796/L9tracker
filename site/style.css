@@ -2036,7 +2036,9 @@ dialog.shv::backdrop{background:rgba(0,0,0,.8)}
   .btday .dstat{flex:1 1 100%;white-space:normal}
 }
 /* v1.9.29 위젯 모드 (#wg) */
-body.wmode header.fr,body.wmode #bgm,body.wmode .tick,body.wmode #ticker,body.wmode .vign{display:none}
+body.wmode header.fr,body.wmode .tick,body.wmode #ticker,body.wmode .vign{display:none}
+body.wmode #bgm{position:fixed;left:-10000px;top:0;width:360px;pointer-events:none}   /* v1.9.31 위젯: 배경음악 플레이어는 화면 밖에서 계속 돌고, 위쪽 [♪] 버튼으로 조작 */
+.wgbgm.on{color:var(--up);border-color:rgba(124,255,178,.5)}
 body.wmode .wrap{max-width:560px;padding:8px 8px 16px}
 .wg{padding:0}
 .wgh{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line2)}

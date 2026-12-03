@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.30';
+const VERSION = '1.9.31';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -3558,6 +3558,8 @@ try{ Object.assign(BTW, JSON.parse(localStorage.getItem('l9wg') || '{}')); }catc
 const btwSave = () => { try{ localStorage.setItem('l9wg', JSON.stringify(BTW)); }catch(e){} };
 let BT_INSTALL = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); BT_INSTALL = e; if(route() === 'wg') render(); });
+// v1.9.31 위젯 배경음악 버튼: 같은 플레이어(BG) — 자동 재생이 소리 꺼진 채 시작됐으면 '소리 켜기'
+function wgBgmLabel(){ return BG.apiFailed ? '♪ 연결 안 됨' : BG.playing ? (BG.muted ? '♪ 소리 켜기' : '♪ 끄기') : '♪ 켜기'; }
 async function pageWidget(){
   await btLoad();
   if(BTD.err) return blank('보스 데이터가 없습니다', esc(BTD.err));
@@ -3574,7 +3576,7 @@ async function pageWidget(){
       <button class="btn${r.st.state === 'present' || r.st.state === 'late' ? ' pri' : ''} wgc" data-act="bt-cut" data-v="${r.b.id}">컷</button></div>`;
   const inst = BT_INSTALL ? '<button class="btchip" data-act="wg-install" title="이 위젯을 앱으로 설치(작은 창)">앱 설치</button>' : '';
   return `<section class="wg fr">
-    <div class="wgh"><b class="wgl">L9 보스</b><span class="sub">${esc(btSyncLabel())}</span><span class="sp"></span>${inst}<button class="btchip" data-act="wg-full" title="전체 사이트의 보스 타이머">전체 화면</button></div>
+    <div class="wgh"><b class="wgl">L9 보스</b><span class="sub">${esc(btSyncLabel())}</span><span class="sp"></span>${inst}<button class="btchip wgbgm${BG.playing && !BG.muted ? ' on' : ''}" id="wgBgm" data-act="bgm-play" title="배경음악 재생 / 일시정지 (전체 사이트와 같은 재생목록 · 음량)">${wgBgmLabel()}</button><button class="btchip" data-act="bgm-next" title="배경음악 다음 곡" aria-label="다음 곡">⏭</button><button class="btchip" data-act="wg-full" title="전체 사이트의 보스 타이머">전체 화면</button></div>
     ${nx ? `<div class="wgnx">다음 젠 <b>${esc(nx.b.name)}</b> <span class="cd" data-bt-at="${nx.b.id}">${btRemain(nx.st, now)}</span> <small>${BX.hmStr(nx.st.at)}</small></div>` : ''}
     <div class="wgq"><textarea id="btQ" data-in="bt-qc" rows="1" spellcheck="false" aria-label="빠른 컷" placeholder="빠른 컷 — ㅂㅇ ㅋ · 0049 ㄹㄹㅂ ㅋ   Enter">${esc(BTS.qc || '')}</textarea></div><div class="btqp" id="btQp"></div>
     <div class="wgf">${seg('wg-n', String(BTW.n), [['6', '6개'], ['10', '10개'], ['20', '20개'], ['0', '전체']])}<button class="btchip${BTW.fav ? ' on' : ''}" data-act="wg-fav">★ 즐겨찾기만</button></div>
@@ -4237,6 +4239,7 @@ function bgmUI(){
   $('#bgmFold').innerHTML = BG.mini ? ICO.up : ICO.down;
   $('#bgmShuf').classList.toggle('on', BG.shuffle);
   $('#bgmAuto').classList.toggle('on', BG.auto);
+  const w = $('#wgBgm'); if(w){ w.textContent = wgBgmLabel(); w.classList.toggle('on', !!(BG.playing && !BG.muted)); }
 }
 function bgmTitle(){
   let t = ''; try{ t = BG.player.getVideoData().title || ''; }catch(e){}
