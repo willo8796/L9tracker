@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.31';
+const VERSION = '1.9.32';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -3144,17 +3144,25 @@ async function btFillLoot(){
   }
   const mi = b.mon != null ? G.monIdx.get(b.mon) : undefined;
   const rewI = new Set(b.rew.map(x => G.itemIdx.get(x)).filter(x => x !== undefined));
-  const rows = (mi !== undefined ? G.byMon.get(mi) || [] : []).map(i => ({i, ii: G.u[i * 5 + 1], rate: rateOf(G, i)})).sort((x, y) => (rewI.has(y.ii) ? 1 : 0) - (rewI.has(x.ii) ? 1 : 0) || y.rate - x.rate);
+  // v1.9.32 신화 등 높은 등급은 확률이 낮아 '확률 높은 60개'에서 늘 밀려남 → 주요 보상 · 신화를 맨 위에 항상, 그다음 확률순 + 등급 고르기
+  const gM = G.grades.indexOf('신화'), grOf = r => G.items[r.ii][2];
+  const all = (mi !== undefined ? G.byMon.get(mi) || [] : []).map(i => ({i, ii: G.u[i * 5 + 1], rate: rateOf(G, i)}));
+  const gcnt = new Map(); for(const r of all) gcnt.set(grOf(r), (gcnt.get(grOf(r)) || 0) + 1);
+  const lg = Number.isInteger(BTS.lg) && gcnt.has(BTS.lg) ? BTS.lg : -1;
+  const pri = r => rewI.has(r.ii) ? 2 : grOf(r) === gM ? 1 : 0;
+  const rows = all.filter(r => lg < 0 || grOf(r) === lg).sort((x, y) => pri(y) - pri(x) || y.rate - x.rate);
+  const nTop = rows.filter(r => pri(r) > 0).length, lim = Math.max(60, nTop + 30);
+  const gseg = all.length ? `<div class="ctrls btlg"><span class="lbl">등급</span>${seg('bt-lg', String(lg), [['-1', `전체 ${all.length}`], ...[...gcnt.keys()].sort((a, b) => b - a).map(g => [String(g), `${G.grades[g]} ${gcnt.get(g)}`])])}</div>` : '';
   const rewTxt = b.rew.map((x, k) => { const ii = G.itemIdx.get(x); return ii !== undefined ? esc(G.items[ii][1]) : esc(b.rewn[k] || '아이템 ' + x); });
   let detail = '';
   if(BTS.li >= 0 && G.byItem.get(BTS.li)){
     const src = (G.byItem.get(BTS.li) || []).slice(), best = src.reduce((x, i) => rateOf(G, i) > rateOf(G, x) ? i : x, src[0]);
     detail = dropDetail(G, {ii: BTS.li, it: G.items[BTS.li], src, best, rate: rateOf(G, best)});
   }
-  el.innerHTML = `${rewTxt.length ? `<div class="btrw"><span class="lbl">주요 보상</span> ${rewTxt.map(x => `<span class="cfb c1">${x}</span>`).join('')}</div>` : ''}
+  el.innerHTML = `${rewTxt.length ? `<div class="btrw"><span class="lbl">주요 보상</span> ${rewTxt.map(x => `<span class="cfb c1">${x}</span>`).join('')}</div>` : ''}${gseg}
     ${rows.length ? `<div class="tbl" style="margin:6px 0 0"><table class="rk drt"><tr><th class="l">아이템</th><th>확률</th><th class="hide-s">개수</th></tr>
-      ${rows.slice(0, 60).map(r => `<tr class="rkrow${rewI.has(r.ii) ? ' drbest' : ''}" data-act="bt-item" data-v="${r.ii}" tabindex="0"><td class="l"><b style="color:${GRADE_C[G.items[r.ii][2]] || ''}">${esc(G.items[r.ii][1])}</b> ${gradeTag(G, G.items[r.ii][2])}</td>
-      <td><b class="dg">${nu(rateStr(r.rate))}</b></td><td class="hide-s">${amtStr(G.u[r.i * 5 + 3], G.u[r.i * 5 + 4])}개</td></tr>`).join('')}</table></div>${rows.length > 60 ? `<div class="sub" style="padding:6px 0">확률 높은 60개만 표시 (전체 ${nf(rows.length)}개는 드랍율 메뉴)</div>` : ''}`
+      ${rows.slice(0, lim).map(r => `<tr class="rkrow${rewI.has(r.ii) ? ' drbest' : ''}" data-act="bt-item" data-v="${r.ii}" tabindex="0"><td class="l"><b style="color:${GRADE_C[G.items[r.ii][2]] || ''}">${esc(G.items[r.ii][1])}</b> ${gradeTag(G, G.items[r.ii][2])}</td>
+      <td><b class="dg">${nu(rateStr(r.rate))}</b></td><td class="hide-s">${amtStr(G.u[r.i * 5 + 3], G.u[r.i * 5 + 4])}개</td></tr>`).join('')}</table></div>${rows.length > lim ? `<div class="sub" style="padding:6px 0">${nTop ? '주요 보상 · 신화 전부 + ' : ''}확률 높은 순으로 ${nf(lim)}개까지 표시 (전체 ${nf(rows.length)}개 — 위 [등급]으로 거르거나 드랍율 메뉴)</div>` : ''}`
       : `<div class="sub" style="padding:6px 0">${mi === undefined ? '드랍표에 이 보스의 몬스터가 없습니다' : '드랍 목록이 없습니다'}</div>`}${detail ? `<div class="btdet">${detail}</div>` : ''}`;
   el.innerHTML = NB(el.innerHTML);
 }
@@ -3732,8 +3740,9 @@ async function btAct(act, b){
       if(base === null){ toast('젠 시각이 지난 보스에만 쓸 수 있습니다'); break; }
       btCutAdd(id, base, 'miss', []); toast(`${r.b.name} 멍 처리 — 다음 젠이 한 번 뒤로 넘어갑니다`); await redo(); break;
     }
-    case 'bt-loot': BTS.open = BTS.open === v ? '' : v; BTS.li = -1; saveBTS(); await redo(); break;
+    case 'bt-loot': BTS.open = BTS.open === v ? '' : v; BTS.li = -1; BTS.lg = -1; saveBTS(); await redo(); break;
     case 'bt-item': BTS.li = id; DR.dmore = 40; await redo(); break;
+    case 'bt-lg': BTS.lg = Number(v); await redo(); break;   // v1.9.32 전리품 등급 고르기
     case 'bt-qrun': await btQRun(); break;
     case 'bt-qgrun': await btQGRun(); break;
     case 'bt-qpick': { const lines = BTS.qc.split(/\r?\n/).filter(l => l.trim()), bo = BTD.by.get(id), i = Number(b.dataset.i); if(bo && lines[i] !== undefined){ lines[i] = btQRewrite(lines[i], bo); BTS.qc = lines.join('\n'); $('#btQ').value = BTS.qc; btQPreview(); } break; }

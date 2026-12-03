@@ -2066,3 +2066,4 @@ body.wmode .wrap{max-width:560px;padding:8px 8px 16px}
 .wgr.s-present .wgt b{color:var(--up)} .wgr.s-soon .wgt b{color:#ffd27a} .wgr.s-late .wgt b{color:var(--dn)}
 .wgc{padding:6px 0;justify-content:center}
 .wgft{padding:10px 12px;font-size:11px}
+.btlg{margin:8px 0 0;flex-wrap:wrap} .btlg .seg{margin-left:0;flex-wrap:wrap}   /* v1.9.32 전리품 등급 고르기 */
