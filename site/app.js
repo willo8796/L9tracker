@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.35';
+const VERSION = '1.9.36';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2731,7 +2731,7 @@ function btOpenCut(bossId, key, presetT){
   const kind = ex ? ex.kind : 'cut', resp = b && b.type === 'time' ? btResp(b) : 0;
   BDLG = {b: bossId, key, kind, resp, add: [], rm: new Set()};
   $('#bTitle').innerHTML = `${esc(btNm(b))} <small>${ex ? (kind === 'miss' || kind === 'unk' ? '미확인 기록 고치기' : '처치 기록 고치기') : '처치 등록'}</small>`;
-  $('#bBody').innerHTML = btHistHtml(bossId, key) + `
+  $('#bBody').innerHTML = `
     <div class="cstep"><div class="csh"><i>1</i><b>${kind === 'miss' || kind === 'unk' ? '미확인 표시한 시각' : '처치 시각'}</b><span class="sub">실제로 잡은 시각으로 바꿀 수 있습니다</span></div>
       <div class="ctxt"><input id="btTx" data-in="bt-tx" autocomplete="off" placeholder="시간 직접 입력 — 예: 0049 · 00:49 · 어제 2350 · 12/01 2130" aria-label="시간 직접 입력"><span id="btTxM" class="sub">글자로 쓰거나, 아래 날짜 · 시각 칸을 눌러 고르세요</span></div>
       <div class="ctime"><input type="date" id="btTd" data-ch="bt-ct" value="${BX.ymd(t)}" aria-label="날짜"><input type="time" id="btTt" data-ch="bt-ct" value="${BX.hmStr(t)}" step="60" aria-label="시각">
@@ -2746,6 +2746,7 @@ function btOpenCut(bossId, key, presetT){
     <div class="cstep"><div class="csh"><i>3</i><b>증빙 스크린샷</b><span class="sub">참여자 확인용 · 여러 장 · 캡처 후 <kbd>Ctrl</kbd>+<kbd>V</kbd> 로 붙여넣어도 됨</span></div>
       <div class="shg" id="btShD"></div></div>
     `}`;
+  $('#bBody').insertAdjacentHTML('beforeend', btHistHtml(bossId, key));   // v1.9.36 '이 보스 최근 기록'은 증빙 스크린샷 아래
   $('#bFoot').innerHTML = `<button class="btn" value="cancel">취소</button>${ex ? '<button type="button" class="btn" data-act="bt-cdel">기록 삭제</button>' : ''}<button type="button" class="btn pri" data-act="bt-csave">저장</button>`;
   if(!$('#dlgB').open) $('#dlgB').showModal();
   btNxShow(); btDlgShots(); $('#btShD')?.setAttribute('data-drop', 'dlg');
