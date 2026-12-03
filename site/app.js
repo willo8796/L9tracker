@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.33';
+const VERSION = '1.9.34';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -3574,6 +3574,21 @@ function btEditOpen(id){
   const fresh = rec && (r.b.type !== 'time' || !r.resp || Date.now() - rec.t < 2 * r.resp * 60e3) && !btRO(rec.t);
   if(fresh) btOpenCut(id, rec.k); else btOpenCut(id);
 }
+// v1.9.34 상단 [위젯]: 작은 창으로 열기 · 앱(바탕화면/작업표시줄/홈 화면)으로 추가
+function wgAddDlg(){
+  const url = new URL('app.html#wg', location.href).href;
+  const mob = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent), ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const inApp = matchMedia('(display-mode: standalone)').matches;
+  const how = BT_INSTALL ? '<div>[위젯 추가]를 누르면 바탕화면 · 작업표시줄(휴대폰은 홈 화면)에 <b>L9 보스</b>가 생기고, 열면 작은 창 하나로 뜹니다.</div>'
+    : inApp ? '<div>지금 위젯(앱)으로 열려 있습니다 — 이미 추가돼 있어요.</div>'
+    : ios ? '<div>아이폰 · 아이패드: Safari에서 [위젯 열기] → 아래 <b>공유</b> 버튼 → <b>홈 화면에 추가</b>.</div>'
+    : mob ? '<div>휴대폰: [위젯 열기] → 브라우저 메뉴(⋮) → <b>홈 화면에 추가</b>(또는 앱 설치).</div>'
+    : '<div>PC: [위젯 열기] → 주소창 오른쪽 <b>설치(모니터 모양) 아이콘</b> 또는 메뉴(⋮) › <b>앱으로 설치</b> / 엣지는 메뉴 › 앱 › 이 사이트를 앱으로 설치. 이미 설치했다면 바탕화면 · 시작 메뉴의 <b>L9 보스</b>를 여세요.</div>';
+  const btns = [];
+  if(BT_INSTALL) btns.push({id: 'inst', label: '위젯 추가', pri: true, run: async () => { const e = BT_INSTALL; BT_INSTALL = null; try{ e.prompt(); const c = await e.userChoice; toast(c && c.outcome === 'accepted' ? '위젯을 추가했습니다 — 바탕화면 · 시작 메뉴의 L9 보스' : '위젯 추가를 취소했습니다'); }catch(x){ toast('이 브라우저에서는 바로 추가할 수 없습니다 — [위젯 열기] 후 메뉴에서 설치하세요'); } }});
+  btns.push({id: 'open', label: '위젯 열기 (작은 창)', pri: !BT_INSTALL, run: () => { const w = window.open(url, 'l9wg', mob ? '' : 'popup,width=440,height=780'); if(!w) location.href = url; }});
+  showDlg('보스 타이머 위젯', '<div>보스 타이머만 작게 보는 화면입니다. 사이트와 <b>같은 데이터</b>라서 위젯에서 컷 · 등록하면 바로 반영됩니다.</div>' + how, btns, true);
+}
 async function pageWidget(){
   await btLoad();
   if(BTD.err) return blank('보스 데이터가 없습니다', esc(BTD.err));
@@ -4484,6 +4499,7 @@ document.addEventListener('click', async ev => {
       const l = parseList($('#bgmList').value); if(!l){ toast('재생목록 주소를 확인하세요 (list= 가 들어간 주소)'); return; }
       BG.list = l; lsSet('l9bgmList', l); BG.autoplay = true; bgmCreate(); toast('재생목록을 바꿨습니다');
     }
+    else if(act === 'wgadd') wgAddDlg();   // v1.9.34 상단 [위젯]
     else if(act === 'lock'){ if(!confirm('이 기기에서 잠그고 입장 화면으로 이동합니다.\n(이 기기의 추적·메모 기록은 지우지 않습니다)')) return; sealForget(); location.replace('index.html'); }
     else if(act === 'quit'){
       if(confirm('프로그램을 종료할까요?')){
