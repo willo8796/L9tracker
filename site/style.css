@@ -2099,3 +2099,14 @@ body.wmode .wrap{max-width:560px;padding:8px 8px 16px}
 #dlgB .db{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 #dlgB .df{background:#060b12;border-top:1px solid var(--line)}
 .bthist .hpg{display:flex;align-items:center;justify-content:center;gap:10px;margin:4px 0 2px}
+/* v1.9.44 폰 화면 정리: 타이머 위 줄(초기화 안내 · 되돌리기 · 타이머 초기화), 빠른 입력칸, 알림 받기 */
+.btq .wgpush{padding:10px 0 0}
+@media (max-width:640px){
+  .btvt .sp{display:none}
+  .btvt .rstn{flex:1 1 100%;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;line-height:1.4}
+  .btvt .rstn .btchip{flex:none}
+  .btvt .rst{margin-left:auto}
+  .btq textarea{height:auto;min-height:44px;font-size:14px;line-height:1.4}
+  .btq-r .btn.btqb{flex:1 1 100%}
+  .btq .wgpush .btn{flex:1 1 100%}
+}

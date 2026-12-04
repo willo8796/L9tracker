@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.43';
+const VERSION = '1.9.44';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2760,7 +2760,8 @@ function btLastPart(bossId, exceptKey, before){
   return (cs.find(c => c.b === bossId) || cs[0] || {part: []}).part;
 }
 // v1.9.35 [등록] 창 맨 위: 이 보스의 최근 기록 (처치 · 젠 시각 + 등록한 때) — 잘못 누른 것 확인 · 지우기 · 그 기록 열기
-let BT_HP = {b: 0, p: 0};   // v1.9.40 최근 기록 쪽수 (3건씩)
+let BT_HP = {b: 0, p: 0};
+const BT_MOB = () => { try{ return matchMedia('(max-width: 640px)').matches; }catch(e){ return false; } };   // v1.9.44 좁은 화면(폰)   // v1.9.40 최근 기록 쪽수 (3건씩)
 function btHistHtml(bossId, curKey){
   const b = BTD.by.get(bossId), cs = btCuts().filter(c => c.b === bossId).sort((x, y) => y.t - x.t);
   if(!cs.length) return '';
@@ -3064,10 +3065,10 @@ function btTimer(now){
   BTSIG = all.map(r => r.b.id + btBucket(r.st, now) + r.st.state).join();
   const cnt = k => base.filter(r => btInSt(r, k, now)).length;
   const next = all.filter(r => (r.st.state === 'wait' || r.st.state === 'soon') && isFinite(r.st.at)).sort((a, b) => a.st.at - b.st.at)[0];
-  const quick = `<div class="btq"><div class="btq-r"><span class="btqk cut">컷 입력</span><textarea id="btQ" data-in="bt-qc" rows="1" spellcheck="false" aria-label="빠른 컷" placeholder="빠른 입력 — ㅂㅇ ㅋ(컷) · 0049 ㄹㄹㅂ ㅋ(그 시각) · ㅂㅇ ?(미확인, ㅁ도 됨) · 디스코드 대화를 통째로 붙여넣어도 됨   Enter 실행">${esc(BTS.qc)}</textarea>
+  const quick = `<div class="btq"><div class="btq-r"><span class="btqk cut">컷 입력</span><textarea id="btQ" data-in="bt-qc" rows="1" spellcheck="false" aria-label="빠른 컷" placeholder="${BT_MOB() ? 'ㅂㅇ ㅋ · 0049 ㄹㄹㅂ ㅋ · ㅂㅇ ?' : '빠른 입력 — ㅂㅇ ㅋ(컷) · 0049 ㄹㄹㅂ ㅋ(그 시각) · ㅂㅇ ?(미확인, ㅁ도 됨) · 디스코드 대화를 통째로 붙여넣어도 됨   Enter 실행'}">${esc(BTS.qc)}</textarea>
       <button class="btn pri btqb" data-act="bt-qrun">컷 등록</button></div><div class="btqp" id="btQp"></div>
-    <div class="btq-r btq-g"><span class="btqk gen">젠 입력</span><textarea id="btQg" data-in="bt-qg" rows="1" spellcheck="false" aria-label="젠 시각 빠른 입력" placeholder="젠 시각 입력 — 2130 ㅂㅇ · ㅂㅇ 21:30 · 내일 0130 ㄹㄹㅂ · 12/02 0700 베나 (일반 보스만)   Enter 실행">${esc(BTS.qg || '')}</textarea>
-      <button class="btn gen btqb" data-act="bt-qgrun">젠 등록</button></div><div class="btqp" id="btQgp"></div></div>`;
+    <div class="btq-r btq-g"><span class="btqk gen">젠 입력</span><textarea id="btQg" data-in="bt-qg" rows="1" spellcheck="false" aria-label="젠 시각 빠른 입력" placeholder="${BT_MOB() ? '2130 ㅂㅇ · 내일 0130 ㄹㄹㅂ' : '젠 시각 입력 — 2130 ㅂㅇ · ㅂㅇ 21:30 · 내일 0130 ㄹㄹㅂ · 12/02 0700 베나 (일반 보스만)   Enter 실행'}">${esc(BTS.qg || '')}</textarea>
+      <button class="btn gen btqb" data-act="bt-qgrun">젠 등록</button></div><div class="btqp" id="btQgp"></div>${pushHtml(true)}</div>`;   // v1.9.44 타이머 화면에도 [🔔 알림 받기]
   const tiles = `<div class="btsum">${next ? `<div class="btnx"><span class="lb">다음 젠</span><b>${esc(next.b.name)}</b><span class="r" data-bt-at="${next.b.id}">${btRemain(next.st, now)}</span><span class="sub">${BX.hmStr(next.st.at)}${next.b.map ? ' · ' + esc(next.b.map) : ''}</span></div>` : ''}
     <div class="btst">${BT_STF.map(([k, l]) => { const n = cnt(k); return `<button class="btt k-${k}${BTF.st === k ? ' on' : ''}${n ? '' : ' z'}" data-act="bt-st" data-v="${k}"><b>${nf(n)}</b><span>${l}</span></button>`; }).join('')}</div></div>`;
   const mob = window.matchMedia('(max-width:640px)').matches, fopen = BTS.fopen === null ? !mob : BTS.fopen;
