@@ -304,6 +304,7 @@ function loadCfg(){
     if(typeof j.fb === 'string' && j.fb.length < 2000) d.fb = j.fb;
     if(Number.isInteger(j.pre) && j.pre >= 1 && j.pre <= 120) d.pre = j.pre;
     d.sound = j.sound !== false; d.notify = j.notify === true; d.flash = j.flash !== false; d.pop = j.pop !== false;
+    if(typeof j.vname === 'string' && j.vname.length < 200) d.vname = j.vname;   // v1.9.41 고른 목소리
     if(j.voice === 'voice') d.voice = 'voice'; if(['week', 'time'].includes(j.kind)) d.kind = j.kind;
     if(Array.isArray(j.steps)) d.steps = [10, 5, 1].filter(n => j.steps.includes(n));
     if(Array.isArray(j.fav)) d.fav = j.fav.filter(x => Number.isInteger(x)).slice(0, 500);
