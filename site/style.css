@@ -2136,3 +2136,6 @@ body:not(.wmode) main{padding-bottom:84px}
   .bthk input{width:18px;height:18px}
   .totop{bottom:84px}
 }
+/* v1.9.47 폰 보스 검색칸 */
+.btqs{padding:10px 12px;border-bottom:1px solid var(--line2)}
+.btqs .q{width:100%;min-height:42px;font-size:15px}

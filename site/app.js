@@ -2,7 +2,7 @@
 /* v1.9.46 홈 화면(설치한 앱)으로 열면 보스 타이머 전체 화면부터 — 예전에 위젯(#wg)으로 설치한 앱도 처음 열 때 전체 화면으로 */
 try{ if((matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) && location.hash === '#wg' && !sessionStorage.getItem('l9start')) history.replaceState(null, '', location.pathname + location.search + '#boss'); sessionStorage.setItem('l9start', '1'); }catch(e){}
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.46';
+const VERSION = '1.9.47';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -3075,7 +3075,8 @@ function btTimer(now){
     <div class="btst">${BT_STF.map(([k, l]) => { const n = cnt(k); return `<button class="btt k-${k}${BTF.st === k ? ' on' : ''}${n ? '' : ' z'}" data-act="bt-st" data-v="${k}"><b>${nf(n)}</b><span>${l}</span></button>`; }).join('')}</div></div>`;
   const mob = window.matchMedia('(max-width:640px)').matches, fopen = BTS.fopen === null ? !mob : BTS.fopen;
   const nf2 = (BTF.ty !== 'all') + !!BTF.lv + !!BTF.fav + (BTF.sort !== 'next' || BTF.dir < 0) + !!BTF.favtop;
-  const ctrls = `<details class="btfd"${fopen ? ' open' : ''}><summary>필터 · 정렬${nf2 ? ` <b>${nf2}</b>` : ''}</summary><div class="ctrls btf"><input class="q" data-in="bt-q" value="${esc(BTS.q)}" placeholder="보스 이름 · 초성 · 지역" style="width:190px">
+  // v1.9.47 폰: 보스 검색칸은 접힌 '필터 · 정렬' 밖에 항상 보이게
+  const ctrls = `${mob ? `<div class="ctrls btqs"><input class="q" type="search" data-in="bt-q" value="${esc(BTS.q)}" placeholder="🔍 보스 검색 — 이름 · 초성 · 지역" aria-label="보스 검색"></div>` : ''}<details class="btfd"${fopen ? ' open' : ''}><summary>필터 · 정렬${nf2 ? ` <b>${nf2}</b>` : ''}</summary><div class="ctrls btf">${mob ? '' : `<input class="q" data-in="bt-q" value="${esc(BTS.q)}" placeholder="보스 이름 · 초성 · 지역" style="width:190px">`}
     ${seg('bt-f', BTF.ty, [['all', '종류 전체'], ['time', '일반'], ['week', '요일'], ['chain', '공허']])}
     <select data-ch="bt-lv" aria-label="레벨대">${BT_LV.map(([v, l]) => `<option value="${v}"${BTF.lv === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
     <button class="btchip${BTF.fav ? ' on' : ''}" data-act="bt-favf" aria-pressed="${BTF.fav ? 'true' : 'false'}">★ 즐겨찾기만</button>
