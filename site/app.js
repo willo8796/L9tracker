@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.36';
+const VERSION = '1.9.37';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2448,6 +2448,55 @@ async function btLoad(){
 /* v1.9.13 길드 고정: 사이트에 boss/guild.json {code, fb} 이 있으면 길드원은 아무것도 입력하지 않아도 그 길드로 자동 연결.
    (Firebase 웹 설정값은 원래 공개용 — 판매 · 정산은 운영진 계정 + 보안 규칙으로 막힘.) 내 PC 시험 주소(localhost)에서는 ?btfix=1 일 때만 */
 let BT_FIX = null;
+/* ---------- v1.9.37 폰 · PC 푸시 알림 (앱 · 화면이 꺼져 있어도): Cloudflare Worker(개발자료/푸시알림서버)가 1분마다 길드 기록을 보고 젠 30 · 10 · 5분 전 · 등장에 보냄 */
+const PUSH_URL = 'https://l9-push.whddnr8796.workers.dev';
+const PUSH = {st: 'init', steps: [30, 10, 5, 0], busy: false, err: ''};   // st: init | none(지원 안 함) | ios(홈 화면 앱에서만) | off | on | denied
+try{ const j = JSON.parse(localStorage.getItem('l9push') || 'null'); if(j && Array.isArray(j.steps)) PUSH.steps = [30, 10, 5, 0].filter(n => j.steps.includes(n)); }catch(e){}
+const pushSave = () => { try{ localStorage.setItem('l9push', JSON.stringify({steps: PUSH.steps})); }catch(e){} };
+const pushB64 = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while(s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+async function pushApi(path, body){ const r = await fetch(PUSH_URL + path, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {}); const j = await r.json().catch(() => ({})); if(!r.ok) throw new Error(j.error || ('서버 ' + r.status)); return j; }
+async function pushSub(){ const reg = await navigator.serviceWorker.ready; return {reg, sub: await reg.pushManager.getSubscription()}; }
+async function pushCheck(){
+  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent), standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  if(!('serviceWorker' in navigator) || location.protocol !== 'https:' && location.hostname !== 'localhost'){ PUSH.st = 'none'; return; }
+  if(!('PushManager' in window) || !('Notification' in window)){ PUSH.st = ios && !standalone ? 'ios' : 'none'; return; }
+  if(Notification.permission === 'denied'){ PUSH.st = 'denied'; return; }
+  try{ const {sub} = await pushSub(); PUSH.st = sub ? 'on' : 'off'; }catch(e){ PUSH.st = 'off'; }
+}
+async function pushOn(){
+  if(PUSH.busy) return; PUSH.busy = true; PUSH.err = '';
+  try{
+    const perm = await Notification.requestPermission();
+    if(perm !== 'granted'){ PUSH.st = perm === 'denied' ? 'denied' : 'off'; toast('알림 권한을 허용해야 받을 수 있습니다'); return; }
+    const {reg} = await pushSub(), {key} = await pushApi('/vapid');
+    let sub = await reg.pushManager.getSubscription();
+    if(!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: pushB64(key)});
+    await pushApi('/sub', {sub: sub.toJSON(), steps: PUSH.steps});
+    PUSH.st = 'on'; toast('푸시 알림을 켰습니다 — 앱을 닫아도 보스 젠 알림이 옵니다');
+  }catch(e){ PUSH.err = e.message || String(e); toast('알림을 켜지 못했습니다 — ' + PUSH.err); }
+  finally{ PUSH.busy = false; }
+}
+async function pushOff(){
+  if(PUSH.busy) return; PUSH.busy = true;
+  try{ const {sub} = await pushSub(); if(sub){ await pushApi('/unsub', {endpoint: sub.endpoint}).catch(() => {}); await sub.unsubscribe(); } PUSH.st = 'off'; toast('푸시 알림을 껐습니다'); }
+  catch(e){ toast('끄지 못했습니다 — ' + e.message); } finally{ PUSH.busy = false; }
+}
+async function pushTest(){
+  try{ const {sub} = await pushSub(); if(!sub){ PUSH.st = 'off'; toast('먼저 [알림 받기]를 누르세요'); return; } const j = await pushApi('/test', {endpoint: sub.endpoint}); toast(j.status < 300 ? '시험 알림을 보냈습니다 — 몇 초 안에 옵니다' : '보내기 실패 (' + j.status + ') — [끄기] 후 다시 [알림 받기]'); }
+  catch(e){ toast('시험 알림 실패 — ' + e.message); }
+}
+async function pushSteps(){ pushSave(); if(PUSH.st !== 'on') return; try{ const {sub} = await pushSub(); if(sub) await pushApi('/sub', {sub: sub.toJSON(), steps: PUSH.steps}); toast('알림 시점을 바꿨습니다'); }catch(e){ toast('저장 실패 — ' + e.message); } }
+// 푸시 알림 칸 (타이머 설정 › 알림, 위젯)
+function pushHtml(compact){
+  if(PUSH.st === 'init'){ pushCheck().then(() => { if(PUSH.st !== 'init') render(); }); return compact ? '' : '<div class="ctrls pushc"><span class="lbl">푸시 알림</span><span class="sub">확인 중…</span></div>'; }
+  const stepBox = [30, 10, 5, 0].map(n => `<label class="bthk"><input type="checkbox" data-ch="push-step" value="${n}" ${PUSH.steps.includes(n) ? 'checked' : ''}> ${n ? n + '분 전' : '등장'}</label>`).join('');
+  const st = {none: '이 브라우저는 지원하지 않습니다', ios: '아이폰 · 아이패드는 Safari에서 [공유 › 홈 화면에 추가]한 앱으로 열어야 켤 수 있습니다', denied: '알림이 차단돼 있습니다 — 브라우저 · 폰 설정에서 이 사이트(앱) 알림을 허용한 뒤 다시', off: '꺼짐', on: '<b class="pushon">켜짐</b>'}[PUSH.st] || '';
+  const btn = PUSH.st === 'on' ? `<button class="btchip" data-act="push-test">시험 알림</button><button class="btchip del" data-act="push-off">끄기</button>` : PUSH.st === 'off' ? `<button class="btn pri pushbtn" data-act="push-on">🔔 알림 받기</button>` : '';
+  if(compact) return PUSH.st === 'on' ? `<div class="wgpush"><span class="sub">🔔 푸시 알림 켜짐 (${PUSH.steps.map(n => n ? n + '분' : '등장').join(' · ')})</span><span class="sp"></span>${btn}</div>`
+    : PUSH.st === 'off' ? `<div class="wgpush">${btn}<span class="sub">앱 · 화면이 꺼져 있어도 젠 30 · 10 · 5분 전 · 등장 알림</span></div>` : `<div class="wgpush"><span class="sub">🔔 ${st}</span></div>`;
+  return `<div class="ctrls pushc"><span class="lbl">푸시 알림</span><span>${st}</span>${btn}<span class="lbl">시점</span>${stepBox}</div>
+      <p class="hint2"><b>앱을 닫거나 폰 화면이 꺼져 있어도</b> 오는 알림입니다(오늘 젠되는 보스 — 기록이 있는 일반 보스 · 요일보스 · 공허 보스, 숨긴 보스 제외). 기기마다 [알림 받기]를 한 번 누르면 됩니다. 아이폰은 홈 화면에 추가한 앱(iOS 16.4 이상)에서만 됩니다.</p>`;
+}
 async function btGuildFix(){
   const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.protocol === 'file:';
   if(local && !/btfix=1/.test(location.search)) return;
@@ -3563,6 +3612,7 @@ function btSetTab(){
     <td><label class="bthk"><input type="checkbox" data-ch="bt-hide" data-id="${b.id}" ${btHidden(b) ? 'checked' : ''}${dis}> 숨김</label></td></tr>`; }).join('');
   const perm = 'Notification' in window ? (Notification.permission === 'granted' ? '허용' : Notification.permission === 'denied' ? '차단됨' : '아직 묻지 않음') : '지원 안 함';
   return sec('noti', true, '알림', `${BCFG.notify ? `켜짐 · ${BCFG.pre}분 전${BCFG.sound ? ' · 소리' : ''}` : '꺼짐'} · 화면 ${BCFG.flash || BCFG.pop ? [BCFG.flash ? '깜빡임' : '', BCFG.pop ? '팝업' : ''].filter(Boolean).join(' · ') + ' ' + ((BCFG.steps || []).join(' · ') || '-') + '분 전' : '꺼짐'} · 이 기기만`, `
+      ${pushHtml(false)}
       <div class="ctrls"><span class="lbl">젠 알림</span>${seg('bt-notify', BCFG.notify ? '1' : '0', [['1', '켜기'], ['0', '끄기']])}<span class="lbl">소리</span>${seg('bt-sound', BCFG.sound ? '1' : '0', [['1', '켜기'], ['0', '끄기']])}
       <span class="lbl">미리</span><select data-ch="bt-pre">${[1, 3, 5, 10, 15, 30].map(n => `<option value="${n}"${BCFG.pre === n ? ' selected' : ''}>${n}분 전</option>`).join('')}</select></div>
       <p class="hint2">브라우저 알림 권한: ${perm} · 즐겨찾기(★)가 있으면 즐겨찾기 보스만 알립니다.</p>
@@ -3649,7 +3699,7 @@ async function pageWidget(){
   return `<section class="wg fr">
     <div class="wgh"><b class="wgl">L9 보스</b><span class="sub">${esc(btSyncLabel())}</span><span class="sp"></span>${inst}<button class="btchip wgbgm${BG.playing && !BG.muted ? ' on' : ''}" id="wgBgm" data-act="bgm-play" title="배경음악 재생 / 일시정지 (전체 사이트와 같은 재생목록 · 음량)">${wgBgmLabel()}</button><button class="btchip" data-act="bgm-next" title="배경음악 다음 곡" aria-label="다음 곡">⏭</button><button class="btchip" data-act="wg-full" title="전체 사이트의 보스 타이머">전체 화면</button></div>
     ${nx ? `<div class="wgnx">다음 젠 <b>${esc(nx.b.name)}</b> <span class="cd" data-bt-at="${nx.b.id}">${btRemain(nx.st, now)}</span> <small>${BX.hmStr(nx.st.at)}</small></div>` : ''}
-    <div class="wgq"><textarea id="btQ" data-in="bt-qc" rows="1" spellcheck="false" aria-label="빠른 컷" placeholder="빠른 컷 — ㅂㅇ ㅋ · 0049 ㄹㄹㅂ ㅋ   Enter">${esc(BTS.qc || '')}</textarea></div><div class="btqp" id="btQp"></div>${BTUNDO ? `<div class="wgundo">${btUndoChip()}</div>` : ''}
+    <div class="wgq"><textarea id="btQ" data-in="bt-qc" rows="1" spellcheck="false" aria-label="빠른 컷" placeholder="빠른 컷 — ㅂㅇ ㅋ · 0049 ㄹㄹㅂ ㅋ   Enter">${esc(BTS.qc || '')}</textarea></div><div class="btqp" id="btQp"></div>${pushHtml(true)}${BTUNDO ? `<div class="wgundo">${btUndoChip()}</div>` : ''}
     <div class="wgreg"><select id="wgRegB" aria-label="등록할 보스"><option value="">보스 골라서 등록 (처치 · 젠 시각)…</option>${[['week', '요일보스'], ['time', '일반 보스'], ['chain', '공허 보스']].map(([t, lab]) => { const bs = btVisible().filter(b => b.type === t).sort((a, b) => a.name.localeCompare(b.name, 'ko')); return bs.length ? `<optgroup label="${lab}">${bs.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select><button class="btn" data-act="wg-reg">등록</button></div>
     <div class="wgf">${seg('wg-n', String(BTW.n), [['6', '6개'], ['10', '10개'], ['20', '20개'], ['0', '전체']])}<button class="btchip${BTW.fav ? ' on' : ''}" data-act="wg-fav">★ 즐겨찾기만</button></div>
     <div class="wgl2">${list.length ? list.map(row).join('') : `<div class="empty" style="padding:18px">${BTW.fav ? '즐겨찾기한 보스 중 ' : ''}다음 젠이 잡힌 보스가 없습니다 — 컷을 등록하면 나옵니다</div>`}</div>
@@ -3931,6 +3981,9 @@ async function btAct(act, b){
     case 'bt-flash': BCFG.flash = v === '1'; BS.saveCfg(BCFG); await redo(); break;
     case 'bt-pop': BCFG.pop = v === '1'; BS.saveCfg(BCFG); await redo(); break;
     case 'bt-popok': BT_POP.clear(); btPopDraw(Date.now()); break;
+    case 'push-on': await pushOn(); await redo(); break;
+    case 'push-off': if(!confirm('이 기기의 푸시 알림을 끌까요?')) break; await pushOff(); await redo(); break;
+    case 'push-test': await pushTest(); break;
     case 'bt-scrtest': { const now = Date.now(), b0 = BTD.boss.find(x => btTags().get(x.id)) || BTD.boss[0]; BT_POP.set('test', {b: b0, at: now + 5 * 60e3, step: 5}); btFlash(); btPopDraw(now); if(BCFG.sound) btBeep(); break; }
     case 'bt-sound': BCFG.sound = v === '1'; BS.saveCfg(BCFG); if(BCFG.sound) btBeep(); await redo(); break;
     case 'bt-unlock': if(btPinHash($('#btPinIn').value.trim()) === btPin()){ try{ sessionStorage.setItem('l9bossadm', '1'); }catch(e){} await redo(); } else toast('PIN 이 맞지 않습니다'); break;
@@ -4462,7 +4515,7 @@ document.addEventListener('click', async ev => {
     else if(act === 'dr-reset'){ Object.assign(DR, {q: '', by: '', map: -1, tier: -1, gs: '', sk: '', item: -1, more: 60}); saveDR(); await render(); }
     else if(act === 'dr-sk'){ DR.sk = b.dataset.v; if(DR.sk === 'box'){ DR.map = -1; DR.tier = -1; } DR.more = 60; DR.item = -1; saveDR(); await render(); }
     else if(act === 'dr-item'){ DR.item = Number(b.dataset.v); DR.dmore = 40; saveDR(); await render(); window.scrollTo({top: ($('#main').offsetTop || 0) - 10}); }
-    else if(act.startsWith('bt-') || act.startsWith('wg-')) await btAct(act, b);
+    else if(act.startsWith('bt-') || act.startsWith('wg-') || act.startsWith('push-')) await btAct(act, b);
     else if(act === 'dr-close'){ BTS.li = -1; if(DR.tab === 'ab') DR.abi = -1; else DR.item = -1; saveDR(); await render(); }
     else if(act === 'dr-tab'){ DR.tab = b.dataset.v; DR.q = ''; saveDR(); await render(); }
     else if(act === 'ab-item'){ DR.abi = Number(b.dataset.v); DR.dmore = 40; saveDR(); await render(); window.scrollTo({top: ($('#main').offsetTop || 0) - 10}); }
@@ -4565,6 +4618,7 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('change', e => {
   const t = e.target.dataset?.ch; if(!t) return;
+  if(t === 'push-step'){ const v = Number(e.target.value); PUSH.steps = [30, 10, 5, 0].filter(n => n === v ? e.target.checked : PUSH.steps.includes(n)); pushSteps(); return; }
   if(t.startsWith('bt-')){ btChange(e); return; }
   if(t === 'sc-w'){ SC.w = Number(e.target.value); SC.s = 0; saveSC(); RK.page = 0; render(); }
   else if(t === 'sc-s'){ SC.s = Number(e.target.value); saveSC(); RK.page = 0; render(); }

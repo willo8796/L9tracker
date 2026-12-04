@@ -2087,3 +2087,8 @@ body.wmode .wrap{max-width:560px;padding:8px 8px 16px}
 .bthist .hb{grid-column:2;grid-row:1/3;display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
 .bthist .btchip small,.btvt .btchip small,.wgundo .btchip small{opacity:.75;margin-left:4px}
 .wgundo{padding:6px 12px 0}
+/* v1.9.37 푸시 알림 */
+.pushc .pushon{color:#7dffb0}
+.pushbtn{font-weight:700}
+.wgpush{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 12px 0}
+.wgpush .sp{flex:1}
