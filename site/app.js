@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.42';
+const VERSION = '1.9.43';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -3283,7 +3283,8 @@ function btSpeakText(b, at, mins){ const d = new Date(at + 9 * 3600e3), h = d.ge
   return mins <= 1 ? `${tm} ${b.name} 곧 등장입니다.` : `${tm} ${b.name} ${mins}분 전 입니다.`; }
 // v1.9.41 한국어 목소리: 자연스러운 순 (신경망 'Natural' > 온라인 목소리 > 구글 > 기기 기본)
 const btVoiceScore = v => /natural|neural/i.test(v.name) ? 4 : /online/i.test(v.name) || v.localService === false ? 3 : /google/i.test(v.name) ? 2 : 1;   // 온라인(서버) 목소리가 기기 기본(예: Microsoft Heami)보다 자연스러움
-function btKoVoices(){ try{ return (window.speechSynthesis?.getVoices() || []).filter(x => /^ko/i.test(x.lang)).sort((a, b) => btVoiceScore(b) - btVoiceScore(a)); }catch(e){ return []; } }
+// v1.9.43 기본 목소리 = Kyuri (사용자 지정, 있으면 맨 앞) → 없으면 자연스러운 순
+function btKoVoices(){ try{ return (window.speechSynthesis?.getVoices() || []).filter(x => /^ko/i.test(x.lang)).sort((a, b) => (/kyuri/i.test(b.name) ? 9 : btVoiceScore(b)) - (/kyuri/i.test(a.name) ? 9 : btVoiceScore(a))); }catch(e){ return []; } }
 let BT_VCH = false;
 function btVoiceWatch(){ if(BT_VCH || !window.speechSynthesis) return; BT_VCH = true; try{ speechSynthesis.addEventListener('voiceschanged', () => { if(route() === 'boss' && BTS.tab === 'set') render(); }); }catch(e){} }
 function btSpeak(text){
@@ -3637,7 +3638,7 @@ function btSetTab(){
   const perm = 'Notification' in window ? (Notification.permission === 'granted' ? '허용' : Notification.permission === 'denied' ? '차단됨' : '아직 묻지 않음') : '지원 안 함';
   return sec('noti', true, '알림', `${BCFG.notify ? `켜짐 · ${BCFG.pre}분 전${BCFG.sound ? ' · 소리' : ''}` : '꺼짐'} · 화면 ${BCFG.flash || BCFG.pop ? [BCFG.flash ? '깜빡임' : '', BCFG.pop ? '팝업' : ''].filter(Boolean).join(' · ') + ' ' + ((BCFG.steps || []).join(' · ') || '-') + '분 전' : '꺼짐'} · 이 기기만`, `
       <div class="ctrls"><span class="lbl">알림 대상</span>${seg('bt-akind', BCFG.kind || 'all', [['all', '전체 보스'], ['week', '요일 보스'], ['time', '일반 보스']])}<span class="sub">화면 · 소리 · 브라우저 · 푸시 알림 모두 (일반 보스 = 시간 보스 · 공허 보스)</span></div>
-      <div class="ctrls"><span class="lbl">소리 종류</span>${seg('bt-voice', BCFG.voice === 'voice' ? 'voice' : 'beep', [['beep', '알림음'], ['voice', '음성 안내']])}${BCFG.voice === 'voice' ? (btVoiceWatch(), (() => { const vs = btKoVoices(); return vs.length ? `<select data-ch="bt-vname" aria-label="목소리">${[['', `자동 — 가장 자연스러운 목소리 (${esc(vs[0].name)})`], ...vs.map(v => [v.name, `${v.name}${btVoiceScore(v) >= 3 ? ' ★ 자연스러움' : ''}`])].map(([k, l]) => `<option value="${esc(k)}"${(BCFG.vname || '') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : '<span class="sub">이 브라우저에 한국어 목소리가 없습니다</span>'; })()) : ''}<button class="btchip" data-act="bt-voicetest">들어 보기</button><span class="sub">음성 안내: "21시 30분 보스이름 10분 전 입니다." · 1분 전 · 등장은 "… 곧 등장입니다." (사이트 · 위젯을 열어 둔 동안)</span></div>
+      <div class="ctrls"><span class="lbl">소리 종류</span>${seg('bt-voice', BCFG.voice === 'voice' ? 'voice' : 'beep', [['beep', '알림음'], ['voice', '음성 안내']])}${BCFG.voice === 'voice' ? (btVoiceWatch(), (() => { const vs = btKoVoices(); return vs.length ? `<select data-ch="bt-vname" aria-label="목소리">${[['', `기본 (${esc(vs[0].name)})`], ...vs.map(v => [v.name, `${v.name}${btVoiceScore(v) >= 3 ? ' ★ 자연스러움' : ''}`])].map(([k, l]) => `<option value="${esc(k)}"${(BCFG.vname || '') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : '<span class="sub">이 브라우저에 한국어 목소리가 없습니다</span>'; })()) : ''}<button class="btchip" data-act="bt-voicetest">들어 보기</button><span class="sub">음성 안내: "21시 30분 보스이름 10분 전 입니다." · 1분 전 · 등장은 "… 곧 등장입니다." (사이트 · 위젯을 열어 둔 동안)</span></div>
       ${pushHtml(false)}
       <div class="ctrls"><span class="lbl">젠 알림</span>${seg('bt-notify', BCFG.notify ? '1' : '0', [['1', '켜기'], ['0', '끄기']])}<span class="lbl">소리</span>${seg('bt-sound', BCFG.sound ? '1' : '0', [['1', '켜기'], ['0', '끄기']])}
       <span class="lbl">미리</span><select data-ch="bt-pre">${[1, 3, 5, 10, 15, 30].map(n => `<option value="${n}"${BCFG.pre === n ? ' selected' : ''}>${n}분 전</option>`).join('')}</select></div>
