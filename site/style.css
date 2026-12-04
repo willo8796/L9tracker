@@ -2092,3 +2092,10 @@ body.wmode .wrap{max-width:560px;padding:8px 8px 16px}
 .pushbtn{font-weight:700}
 .wgpush{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 12px 0}
 .wgpush .sp{flex:1}
+/* v1.9.40 [등록] 창: 길어져도 아래 버튼(취소 · 기록 삭제 · 저장)이 항상 보이게 — 내용만 스크롤 */
+#dlgB{max-height:calc(100dvh - 24px);overflow:hidden}
+#dlgB > form{display:flex;flex-direction:column;max-height:calc(100dvh - 26px)}
+#dlgB .dh,#dlgB .df{flex:none}
+#dlgB .db{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+#dlgB .df{background:#060b12;border-top:1px solid var(--line)}
+.bthist .hpg{display:flex;align-items:center;justify-content:center;gap:10px;margin:4px 0 2px}

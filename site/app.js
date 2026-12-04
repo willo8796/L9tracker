@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.38';
+const VERSION = '1.9.40';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2471,7 +2471,7 @@ async function pushOn(){
     const {reg} = await pushSub(), {key} = await pushApi('/vapid');
     let sub = await reg.pushManager.getSubscription();
     if(!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: pushB64(key)});
-    await pushApi('/sub', {sub: sub.toJSON(), steps: PUSH.steps});
+    await pushApi('/sub', {sub: sub.toJSON(), steps: PUSH.steps, kind: BCFG.kind || 'all'});
     PUSH.st = 'on'; toast('푸시 알림을 켰습니다 — 앱을 닫아도 보스 젠 알림이 옵니다');
   }catch(e){ PUSH.err = e.message || String(e); toast('알림을 켜지 못했습니다 — ' + PUSH.err); }
   finally{ PUSH.busy = false; }
@@ -2485,7 +2485,7 @@ async function pushTest(){
   try{ const {sub} = await pushSub(); if(!sub){ PUSH.st = 'off'; toast('먼저 [알림 받기]를 누르세요'); return; } const j = await pushApi('/test', {endpoint: sub.endpoint}); toast(j.status < 300 ? '시험 알림을 보냈습니다 — 몇 초 안에 옵니다' : '보내기 실패 (' + j.status + ') — [끄기] 후 다시 [알림 받기]'); }
   catch(e){ toast('시험 알림 실패 — ' + e.message); }
 }
-async function pushSteps(){ pushSave(); if(PUSH.st !== 'on') return; try{ const {sub} = await pushSub(); if(sub) await pushApi('/sub', {sub: sub.toJSON(), steps: PUSH.steps}); toast('알림 시점을 바꿨습니다'); }catch(e){ toast('저장 실패 — ' + e.message); } }
+async function pushSteps(){ pushSave(); if(PUSH.st !== 'on') return; try{ const {sub} = await pushSub(); if(sub) await pushApi('/sub', {sub: sub.toJSON(), steps: PUSH.steps, kind: BCFG.kind || 'all'}); toast('푸시 알림 설정을 바꿨습니다'); }catch(e){ toast('저장 실패 — ' + e.message); } }
 // 푸시 알림 칸 (타이머 설정 › 알림, 위젯)
 function pushHtml(compact){
   if(PUSH.st === 'init'){ pushCheck().then(() => { if(PUSH.st !== 'init') render(); }); return compact ? '' : '<div class="ctrls pushc"><span class="lbl">푸시 알림</span><span class="sub">확인 중…</span></div>'; }
@@ -2760,16 +2760,20 @@ function btLastPart(bossId, exceptKey, before){
   return (cs.find(c => c.b === bossId) || cs[0] || {part: []}).part;
 }
 // v1.9.35 [등록] 창 맨 위: 이 보스의 최근 기록 (처치 · 젠 시각 + 등록한 때) — 잘못 누른 것 확인 · 지우기 · 그 기록 열기
+let BT_HP = {b: 0, p: 0};   // v1.9.40 최근 기록 쪽수 (3건씩)
 function btHistHtml(bossId, curKey){
-  const b = BTD.by.get(bossId), cs = btCuts().filter(c => c.b === bossId).sort((x, y) => y.t - x.t), list = cs.slice(0, 6);
-  if(!list.length) return '';
+  const b = BTD.by.get(bossId), cs = btCuts().filter(c => c.b === bossId).sort((x, y) => y.t - x.t);
+  if(!cs.length) return '';
+  if(BT_HP.b !== bossId) BT_HP = {b: bossId, p: 0};
+  const pages = Math.ceil(cs.length / 3); BT_HP.p = Math.min(Math.max(0, BT_HP.p), pages - 1);
+  const list = cs.slice(BT_HP.p * 3, BT_HP.p * 3 + 3), off = BT_HP.p * 3;
   const resp = b && b.type === 'time' ? btResp(b) : 0;
-  const row = (c, i) => { const ro = btRO(c.t) || c.lk, cur = c.k === curKey, miss = c.kind === 'miss' || c.kind === 'unk';
+  const row = (c, j) => { const i = off + j, ro = btRO(c.t) || c.lk, cur = c.k === curKey, miss = c.kind === 'miss' || c.kind === 'unk';
     return `<li class="${cur ? 'cur' : ''}${i === 0 ? ' last' : ''}"><span class="ht"><b>${esc(BX.fmtAt(c.t))}</b> ${miss ? '미확인' : '처치'}${resp && !miss ? ` <small>→ 젠 ${esc(BX.fmtAt(c.t + resp * 60e3))}</small>` : ''}</span>
       <span class="hm sub">${c.ts ? '등록 ' + esc(BX.fmtAt(c.ts)) : ''}${miss ? '' : ` · 참여 ${c.part.length}명`}${c.lk ? ' · 잠김' : ''}${cur ? ' · <b>지금 고치는 기록</b>' : ''}</span>
       <span class="hb">${cur ? '' : `<button type="button" class="btchip" data-act="bt-cedit" data-k="${esc(c.k)}"${ro ? ' disabled' : ''}>열기</button>`}<button type="button" class="btchip del" data-act="bt-hdel" data-k="${esc(c.k)}"${i === 0 ? ' data-last="1"' : ''}${ro ? ' disabled' : ''}>${i === 0 && cs.length > 1 ? '지우고 이전으로' : '삭제'}</button></span></li>`; };
   return `<details class="cstep bthist" open><summary class="csh"><b>이 보스 최근 기록</b><span class="sub">${cs.length}건 · 최신순 — 잘못 눌렀으면 맨 위 기록을 [지우고 이전으로]</span></summary>
-    <ul>${list.map(row).join('')}</ul>${cs.length > list.length ? `<div class="sub">… 그 전 ${cs.length - list.length}건은 참여도 › 일자별에서</div>` : ''}${btUndoChip()}</details>`;
+    <ul>${list.map(row).join('')}</ul>${pages > 1 ? `<div class="hpg"><button type="button" class="btchip" data-act="bt-hpg" data-v="-1"${BT_HP.p ? '' : ' disabled'}>‹ 최근</button><span class="sub">${BT_HP.p + 1} / ${pages}쪽 · ${off + 1}~${off + list.length}번째</span><button type="button" class="btchip" data-act="bt-hpg" data-v="1"${BT_HP.p < pages - 1 ? '' : ' disabled'}>이전 ›</button></div>` : ''}${btUndoChip()}</details>`;
 }
 function btOpenCut(bossId, key, presetT){
   const ex = key ? bd().cuts[key] : null, b = BTD.by.get(bossId), now = Date.now(), sale = key ? btSale(key) : null;
@@ -3274,6 +3278,19 @@ function btBeep(){
     for(const k of [0, 0.28]){ const o = A.createOscillator(), g = A.createGain(); o.frequency.value = 880; o.connect(g); g.connect(A.destination); g.gain.setValueAtTime(.12, t0 + k); g.gain.exponentialRampToValueAtTime(.001, t0 + k + .22); o.start(t0 + k); o.stop(t0 + k + .24); }
     setTimeout(() => A.close(), 900); }catch(e){}
 }
+/* ---------- v1.9.39 음성 안내: "21시 30분 카테나 10분 전 입니다." / 1분 이하 · 등장은 "… 곧 등장입니다." (브라우저 음성 합성, 한국어 목소리) */
+function btSpeakText(b, at, mins){ const d = new Date(at + 9 * 3600e3), h = d.getUTCHours(), m = d.getUTCMinutes(); const tm = `${h}시${m ? ' ' + m + '분' : ''}`;
+  return mins <= 1 ? `${tm} ${b.name} 곧 등장입니다.` : `${tm} ${b.name} ${mins}분 전 입니다.`; }
+function btSpeak(text){
+  try{ const S = window.speechSynthesis; if(!S || typeof SpeechSynthesisUtterance === 'undefined') return false;
+    const u = new SpeechSynthesisUtterance(text); u.lang = 'ko-KR'; u.rate = 1; u.volume = 1;
+    const v = (S.getVoices() || []).find(x => /^ko/i.test(x.lang)); if(v) u.voice = v;
+    S.speak(u); return true; }catch(e){ return false; }
+}
+// 알림 소리: 설정이 음성 안내면 읽어 주고(안 되면 알림음), 아니면 알림음
+function btAlertSound(b, at, mins){ if(BCFG.voice === 'voice' && btSpeak(btSpeakText(b, at, mins))) return; btBeep(); }
+// 알림 대상 (전체 · 요일보스 · 일반 보스) — 공허 보스는 일반 쪽
+const btKindOk = b => BCFG.kind === 'week' ? b.type === 'week' : BCFG.kind === 'time' ? b.type !== 'week' : true;
 /* ---------- v1.9.20 화면 알림: 접속해 있을 때 10 / 5 / 1분 전 — 화면 깜빡임 · 가운데 팝업 (이 기기 설정) */
 const BT_SCR = new Set(), BT_POP = new Map();
 function btFlash(){
@@ -3297,7 +3314,7 @@ function btScrAlert(r, step, now){
   const k = r.b.id + '_' + r.st.at;
   BT_POP.set(k, {b: r.b, at: r.st.at, step});
   btFlash(); if(BCFG.pop) btPopDraw(now); else BT_POP.clear();
-  if(BCFG.sound && !BCFG.notify) btBeep();
+  if(BCFG.sound && !BCFG.notify) btAlertSound(r.b, r.st.at, step);
 }
 function btScrCheck(pool, now){
   const steps = (BCFG.steps || []).slice().sort((a, b) => a - b); if(!steps.length || (!BCFG.flash && !BCFG.pop)) return;
@@ -3318,14 +3335,14 @@ function btTick(){
     document.querySelectorAll('[data-bt-at]').forEach(e => { const r = map.get(Number(e.dataset.btAt)); if(r) e.textContent = btRemain(r.st, now); });
     if(rows.map(r => r.b.id + btBucket(r.st, now) + r.st.state).join() !== BTSIG && !btBusy()) render();
   }
-  const pool = rows.filter(r => !BCFG.fav.length || btFav(r.b.id));
+  const pool = rows.filter(r => (!BCFG.fav.length || btFav(r.b.id)) && btKindOk(r.b));
   btScrCheck(pool, now); if(BT_POP.size) btPopDraw(now);
   if(BCFG.notify){
     for(const r of pool){
       const d = r.st.at - now;
       if((r.st.state === 'wait' || r.st.state === 'soon') && d > 0 && d <= BCFG.pre * 60e3){
         const k = r.b.id + '_' + r.st.at; if(BT_NOTIFIED.has(k)) continue; BT_NOTIFIED.add(k); if(BT_NOTIFIED.size > 400) BT_NOTIFIED.clear();
-        if(BCFG.sound) btBeep();
+        if(BCFG.sound) btAlertSound(r.b, r.st.at, Math.max(1, Math.ceil(d / 60e3)));
         try{ if('Notification' in window && Notification.permission === 'granted') { const ttl = `${r.b.name} 젠 ${Math.max(1, Math.ceil(d / 60e3))}분 전`; new Notification(ttl, {body: `${ttl}\n${BX.hmStr(r.st.at)} 젠${r.b.map ? ' · ' + r.b.map : ''}`, tag: k}); } }catch(e){}
       }
     }
@@ -3612,6 +3629,8 @@ function btSetTab(){
     <td><label class="bthk"><input type="checkbox" data-ch="bt-hide" data-id="${b.id}" ${btHidden(b) ? 'checked' : ''}${dis}> 숨김</label></td></tr>`; }).join('');
   const perm = 'Notification' in window ? (Notification.permission === 'granted' ? '허용' : Notification.permission === 'denied' ? '차단됨' : '아직 묻지 않음') : '지원 안 함';
   return sec('noti', true, '알림', `${BCFG.notify ? `켜짐 · ${BCFG.pre}분 전${BCFG.sound ? ' · 소리' : ''}` : '꺼짐'} · 화면 ${BCFG.flash || BCFG.pop ? [BCFG.flash ? '깜빡임' : '', BCFG.pop ? '팝업' : ''].filter(Boolean).join(' · ') + ' ' + ((BCFG.steps || []).join(' · ') || '-') + '분 전' : '꺼짐'} · 이 기기만`, `
+      <div class="ctrls"><span class="lbl">알림 대상</span>${seg('bt-akind', BCFG.kind || 'all', [['all', '전체 보스'], ['week', '요일 보스'], ['time', '일반 보스']])}<span class="sub">화면 · 소리 · 브라우저 · 푸시 알림 모두 (일반 보스 = 시간 보스 · 공허 보스)</span></div>
+      <div class="ctrls"><span class="lbl">소리 종류</span>${seg('bt-voice', BCFG.voice === 'voice' ? 'voice' : 'beep', [['beep', '알림음'], ['voice', '음성 안내']])}<button class="btchip" data-act="bt-voicetest">들어 보기</button><span class="sub">음성 안내: "21시 30분 보스이름 10분 전 입니다." · 1분 전 · 등장은 "… 곧 등장입니다." (사이트 · 위젯을 열어 둔 동안)</span></div>
       ${pushHtml(false)}
       <div class="ctrls"><span class="lbl">젠 알림</span>${seg('bt-notify', BCFG.notify ? '1' : '0', [['1', '켜기'], ['0', '끄기']])}<span class="lbl">소리</span>${seg('bt-sound', BCFG.sound ? '1' : '0', [['1', '켜기'], ['0', '끄기']])}
       <span class="lbl">미리</span><select data-ch="bt-pre">${[1, 3, 5, 10, 15, 30].map(n => `<option value="${n}"${BCFG.pre === n ? ' selected' : ''}>${n}분 전</option>`).join('')}</select></div>
@@ -3866,6 +3885,7 @@ async function btAct(act, b){
     case 'bt-undo': { const u = BTUNDO; if(!u){ toast('되돌릴 작업이 없습니다'); await redo(); break; }
       if(!confirm(`'${u.label}' (${BX.fmtAt(u.at)})을(를) 취소하고 그 전 상태로 되돌릴까요?`)) break;
       $('#toast').classList.remove('on'); btUndoRun(); if($('#dlgB').open) $('#dlgB').close(); await redo(); break; }
+    case 'bt-hpg': { BT_HP.p += Number(v) || 0; const el = $('#bBody .bthist'); if(el) el.outerHTML = btHistHtml(BDLG.b, BDLG.key); break; }
     case 'bt-hdel': {   // v1.9.35 [등록] 창 › 이 보스 최근 기록 › 삭제 (가장 최근 기록을 지우면 타이머가 그 전 기록 기준으로)
       const k = b.dataset.k, c = bd().cuts[k]; if(!c || c.del) break;
       if(btRO(c.t)){ toast('정산 확정된 기간의 기록입니다'); break; } if(btLkOf(c)){ btLkToast(); break; }
@@ -3984,8 +4004,11 @@ async function btAct(act, b){
     case 'push-on': await pushOn(); await redo(); break;
     case 'push-off': if(!confirm('이 기기의 푸시 알림을 끌까요?')) break; await pushOff(); await redo(); break;
     case 'push-test': await pushTest(); break;
-    case 'bt-scrtest': { const now = Date.now(), b0 = BTD.boss.find(x => btTags().get(x.id)) || BTD.boss[0]; BT_POP.set('test', {b: b0, at: now + 5 * 60e3, step: 5}); btFlash(); btPopDraw(now); if(BCFG.sound) btBeep(); break; }
-    case 'bt-sound': BCFG.sound = v === '1'; BS.saveCfg(BCFG); if(BCFG.sound) btBeep(); await redo(); break;
+    case 'bt-scrtest': { const now = Date.now(), b0 = BTD.boss.find(x => btTags().get(x.id)) || BTD.boss[0]; BT_POP.set('test', {b: b0, at: now + 5 * 60e3, step: 5}); btFlash(); btPopDraw(now); if(BCFG.sound) btAlertSound(b0, now + 5 * 60e3, 5); break; }
+    case 'bt-voice': BCFG.voice = v === 'voice' ? 'voice' : 'beep'; BS.saveCfg(BCFG); if(BCFG.voice === 'voice'){ const b0 = BTD.boss.find(x => x.type === 'week') || BTD.boss[0], at = Math.ceil((Date.now() + 10 * 60e3) / 60e3) * 60e3; if(!btSpeak(btSpeakText(b0, at, 10))) toast('이 브라우저는 음성 안내를 지원하지 않습니다 — 알림음으로 울립니다'); } else btBeep(); await redo(); break;
+    case 'bt-voicetest': { const b0 = BTD.boss.find(x => x.type === 'week') || BTD.boss[0], at = Math.ceil((Date.now() + 10 * 60e3) / 60e3) * 60e3; if(BCFG.voice === 'voice'){ btSpeak(btSpeakText(b0, at, 10)); btSpeak(btSpeakText(b0, at, 1)); } else btBeep(); break; }
+    case 'bt-akind': BCFG.kind = ['week', 'time'].includes(v) ? v : 'all'; BS.saveCfg(BCFG); pushSteps(); await redo(); break;
+    case 'bt-sound': BCFG.sound = v === '1'; BS.saveCfg(BCFG); if(BCFG.sound) btAlertSound(BTD.boss[0], Math.ceil((Date.now() + 10 * 60e3) / 60e3) * 60e3, 10); await redo(); break;
     case 'bt-unlock': if(btPinHash($('#btPinIn').value.trim()) === btPin()){ try{ sessionStorage.setItem('l9bossadm', '1'); }catch(e){} await redo(); } else toast('PIN 이 맞지 않습니다'); break;
     case 'bt-lockadm': try{ sessionStorage.removeItem('l9bossadm'); }catch(e){} await redo(); break;
     case 'bt-pinset': { if(!need()) break; const p = $('#btPinNew').value.trim(); if(p.length < 4){ toast('PIN 은 4자 이상입니다'); break; } bsetSave('pin', btPinHash(p)); try{ sessionStorage.setItem('l9bossadm', '1'); }catch(e){} toast('PIN 을 저장했습니다 — 길드원 모두에게 적용됩니다'); await redo(); break; }

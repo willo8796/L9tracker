@@ -296,7 +296,7 @@ function makeFirebase(config, code){
 /* ---------------------------------------------------------------- 이 기기 설정 (동기화하지 않음) */
 const CFG_KEY = 'l9boss.cfg';
 function loadCfg(){
-  const d = {sync: 'local', code: '', fb: '', pre: 5, sound: true, notify: false, fav: [], flash: true, pop: true, steps: [10, 5, 1]};   // v1.9.20 화면 알림(깜빡임 · 가운데 팝업 · 10/5/1분)
+  const d = {sync: 'local', code: '', fb: '', pre: 5, sound: true, notify: false, fav: [], flash: true, pop: true, steps: [10, 5, 1], voice: 'beep', kind: 'all'};   // v1.9.39 소리 종류(알림음 · 음성 안내) · 알림 대상(전체 · 요일 · 일반)   // v1.9.20 화면 알림(깜빡임 · 가운데 팝업 · 10/5/1분)
   try{
     const j = JSON.parse(localStorage.getItem(CFG_KEY) || 'null') || {};
     if(['local', 'firebase', 'mock'].includes(j.sync)) d.sync = j.sync;
@@ -304,6 +304,7 @@ function loadCfg(){
     if(typeof j.fb === 'string' && j.fb.length < 2000) d.fb = j.fb;
     if(Number.isInteger(j.pre) && j.pre >= 1 && j.pre <= 120) d.pre = j.pre;
     d.sound = j.sound !== false; d.notify = j.notify === true; d.flash = j.flash !== false; d.pop = j.pop !== false;
+    if(j.voice === 'voice') d.voice = 'voice'; if(['week', 'time'].includes(j.kind)) d.kind = j.kind;
     if(Array.isArray(j.steps)) d.steps = [10, 5, 1].filter(n => j.steps.includes(n));
     if(Array.isArray(j.fav)) d.fav = j.fav.filter(x => Number.isInteger(x)).slice(0, 500);
   }catch(e){}
