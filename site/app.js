@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.41';
+const VERSION = '1.9.42';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -3295,7 +3295,9 @@ function btSpeak(text){
 // 알림 소리: 설정이 음성 안내면 읽어 주고(안 되면 알림음), 아니면 알림음
 function btAlertSound(b, at, mins){ if(BCFG.voice === 'voice' && btSpeak(btSpeakText(b, at, mins))) return; btBeep(); }
 // 알림 대상 (전체 · 요일보스 · 일반 보스) — 공허 보스는 일반 쪽
-const btKindOk = b => BCFG.kind === 'week' ? b.type === 'week' : BCFG.kind === 'time' ? b.type !== 'week' : true;
+// v1.9.42 알림에서 빼는 보스 (사용자 요청: 라탄 · 파르토 · 네드라 와 공허의 라탄 · 파르토 · 네드라) — 서버(푸시)도 같은 목록
+const BT_NOALERT = new Set([3001, 3002, 3003, 3025, 3026, 3027]);
+const btKindOk = b => !BT_NOALERT.has(b.id) && (BCFG.kind === 'week' ? b.type === 'week' : BCFG.kind === 'time' ? b.type !== 'week' : true);
 /* ---------- v1.9.20 화면 알림: 접속해 있을 때 10 / 5 / 1분 전 — 화면 깜빡임 · 가운데 팝업 (이 기기 설정) */
 const BT_SCR = new Set(), BT_POP = new Map();
 function btFlash(){
