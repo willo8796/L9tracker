@@ -2103,10 +2103,36 @@ body.wmode .wrap{max-width:560px;padding:8px 8px 16px}
 .btq .wgpush{padding:10px 0 0}
 @media (max-width:640px){
   .btvt .sp{display:none}
-  .btvt .rstn{flex:1 1 100%;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;line-height:1.4}
-  .btvt .rstn .btchip{flex:none}
-  .btvt .rst{margin-left:auto}
+  /* v1.9.45 초기화 안내는 한 줄, [되돌리기] · [타이머 초기화]는 다음 한 줄에 나란히 */
+  .btvt .rstn{display:contents}
+  .btvt .rstt{flex:1 1 100%;font-size:12.5px;line-height:1.4}
+  .btvt .rstx{display:none}
+  .btvt .rstn .btchip{margin-left:auto}
+  .btvt .rstn .btchip,.btvt .rst{flex:none;white-space:nowrap}
   .btq textarea{height:auto;min-height:44px;font-size:14px;line-height:1.4}
   .btq-r .btn.btqb{flex:1 1 100%}
   .btq .wgpush .btn{flex:1 1 100%}
+}
+/* v1.9.46 UI 검수 반영 */
+/* 위젯 줄 버튼: 좁아서 [ ] 장식이 밖으로 나가던 것 → 장식 빼고 탭 높이 40 */
+.wgr .btn::before,.wgr .btn::after{content:""}
+.wgr .wgc{min-height:40px;white-space:nowrap;letter-spacing:0}
+/* 아래 고정 배경음악 바가 마지막 줄을 가리지 않게 */
+body:not(.wmode) main{padding-bottom:84px}
+@media (max-width:640px){
+  /* 날짜별 보기: 버튼 세 개가 화면 밖으로 나가던 것 → 시각 · 그림 · 이름 / 상태 / 버튼 줄 */
+  .tdh{display:none}
+  .tdr{grid-template-columns:52px 32px minmax(0,1fr);grid-template-areas:"tm img nm" "tm img st" "act act act";gap:4px 8px;padding:8px 12px}
+  .tdr .tm{grid-area:tm}.tdr .bimg{grid-area:img}.tdr .nm{grid-area:nm}.tdr .stt{grid-area:st}
+  .tdr .act{grid-area:act;display:grid !important;grid-template-columns:repeat(3,minmax(0,1fr));justify-content:stretch;gap:6px}
+  .tdr .act:empty{display:none}
+  .tdr .act .btn{min-height:40px}
+  /* 보스 타이머 탭 5개 한 줄 */
+  .drtab .seg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%}
+  .drtab .seg button{padding:8px 2px;font-size:13px;white-space:nowrap;min-height:42px}
+  /* 손가락으로 누르기 쉬운 크기 (40px) */
+  .btchip,.seg button{min-height:40px}
+  .bthk{min-height:40px;display:inline-flex;align-items:center;gap:6px}
+  .bthk input{width:18px;height:18px}
+  .totop{bottom:84px}
 }

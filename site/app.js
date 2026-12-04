@@ -1,6 +1,8 @@
 'use strict';
+/* v1.9.46 홈 화면(설치한 앱)으로 열면 보스 타이머 전체 화면부터 — 예전에 위젯(#wg)으로 설치한 앱도 처음 열 때 전체 화면으로 */
+try{ if((matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) && location.hash === '#wg' && !sessionStorage.getItem('l9start')) history.replaceState(null, '', location.pathname + location.search + '#boss'); sessionStorage.setItem('l9start', '1'); }catch(e){}
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.44';
+const VERSION = '1.9.46';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2490,7 +2492,7 @@ async function pushSteps(){ pushSave(); if(PUSH.st !== 'on') return; try{ const 
 function pushHtml(compact){
   if(PUSH.st === 'init'){ pushCheck().then(() => { if(PUSH.st !== 'init') render(); }); return compact ? '' : '<div class="ctrls pushc"><span class="lbl">푸시 알림</span><span class="sub">확인 중…</span></div>'; }
   const stepBox = [30, 10, 5, 0].map(n => `<label class="bthk"><input type="checkbox" data-ch="push-step" value="${n}" ${PUSH.steps.includes(n) ? 'checked' : ''}> ${n ? n + '분 전' : '등장'}</label>`).join('');
-  const st = {none: '이 브라우저는 지원하지 않습니다', ios: '아이폰 · 아이패드는 Safari에서 [공유 › 홈 화면에 추가]한 앱으로 열어야 켤 수 있습니다', denied: '알림이 차단돼 있습니다 — 브라우저 · 폰 설정에서 이 사이트(앱) 알림을 허용한 뒤 다시', off: '꺼짐', on: '<b class="pushon">켜짐</b>'}[PUSH.st] || '';
+  const st = {none: '이 브라우저는 지원하지 않습니다', ios: '아이폰 · 아이패드는 Safari에서 [공유 › 홈 화면에 추가]한 앱으로 열어야 켤 수 있습니다', denied: '알림 차단됨 — 폰 · 브라우저 설정에서 이 사이트(앱) 알림을 허용한 뒤 새로고침', off: '꺼짐', on: '<b class="pushon">켜짐</b>'}[PUSH.st] || '';
   const btn = PUSH.st === 'on' ? `<button class="btchip" data-act="push-test">시험 알림</button><button class="btchip del" data-act="push-off">끄기</button>` : PUSH.st === 'off' ? `<button class="btn pri pushbtn" data-act="push-on">🔔 알림 받기</button>` : '';
   if(compact) return PUSH.st === 'on' ? `<div class="wgpush"><span class="sub">🔔 푸시 알림 켜짐 (${PUSH.steps.map(n => n ? n + '분' : '등장').join(' · ')})</span><span class="sp"></span>${btn}</div>`
     : PUSH.st === 'off' ? `<div class="wgpush">${btn}<span class="sub">앱 · 화면이 꺼져 있어도 젠 30 · 10 · 5분 전 · 등장 알림</span></div>` : `<div class="wgpush"><span class="sub">🔔 ${st}</span></div>`;
@@ -3138,7 +3140,7 @@ function btResetBtn(scope, title){ const lb = scope === 'timer' ? '타이머 초
 function btTimerTop(){
   const tr = btTReset();
   return `<div class="ctrls btpv btvt"><span class="lbl">보기</span>${seg('bt-tv', BTS.tv, [['all', '전체 보기'], ['day', '날짜별 보기']])}<span class="sp"></span>
-    ${tr ? `<span class="sub rstn">${BX.fmtAt(tr)}에 초기화함 (그 뒤에 등록한 기록은 반영) <button class="btchip" data-act="bt-rst-undo">되돌리기</button></span>` : ''}${btUndoChip()}${btResetBtn('timer', '모든 보스를 기록 없음으로 (처치 · 참여 · 사진 기록은 남음)')}</div>`;
+    ${tr ? `<span class="sub rstn"><span class="rstt" title="그 뒤에 등록한 기록은 반영">${BX.fmtAt(tr)}에 초기화함<span class="rstx"> (그 뒤에 등록한 기록은 반영)</span></span> <button class="btchip" data-act="bt-rst-undo">되돌리기</button></span>` : ''}${btUndoChip()}${btResetBtn('timer', '모든 보스를 기록 없음으로 (처치 · 참여 · 사진 기록은 남음)')}</div>`;
 }
 /* ---------- 타이머 › 날짜별 보기 (v1.9.8): 고른 날의 처치 기록 + 요일보스 일정 + 시간 보스 예상 젠을 시각순으로 */
 function btTDayKey(){ return /^\d{4}-\d{2}-\d{2}$/.test(BTS.tday || '') ? BTS.tday : BX.ymd(Date.now()); }
@@ -3699,13 +3701,13 @@ function wgAddDlg(){
   const url = new URL('app.html#wg', location.href).href;
   const mob = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent), ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
   const inApp = matchMedia('(display-mode: standalone)').matches;
-  const how = BT_INSTALL ? '<div>[위젯 추가]를 누르면 바탕화면 · 작업표시줄(휴대폰은 홈 화면)에 <b>L9 보스</b>가 생기고, 열면 작은 창 하나로 뜹니다.</div>'
+  const how = BT_INSTALL ? '<div>[위젯 추가]를 누르면 바탕화면 · 작업표시줄(휴대폰은 홈 화면)에 <b>L9 보스</b>가 생기고, 열면 보스 타이머(전체 화면)로 뜹니다. 작은 위젯은 [위젯 열기]로.</div>'
     : inApp ? '<div>지금 위젯(앱)으로 열려 있습니다 — 이미 추가돼 있어요.</div>'
     : ios ? '<div>아이폰 · 아이패드: Safari에서 [위젯 열기] → 아래 <b>공유</b> 버튼 → <b>홈 화면에 추가</b>.</div>'
     : mob ? '<div>휴대폰: [위젯 열기] → 브라우저 메뉴(⋮) → <b>홈 화면에 추가</b>(또는 앱 설치).</div>'
     : '<div>PC: [위젯 열기] → 주소창 오른쪽 <b>설치(모니터 모양) 아이콘</b> 또는 메뉴(⋮) › <b>앱으로 설치</b> / 엣지는 메뉴 › 앱 › 이 사이트를 앱으로 설치. 이미 설치했다면 바탕화면 · 시작 메뉴의 <b>L9 보스</b>를 여세요.</div>';
   const btns = [];
-  if(BT_INSTALL) btns.push({id: 'inst', label: '위젯 추가', pri: true, run: async () => { const e = BT_INSTALL; BT_INSTALL = null; try{ e.prompt(); const c = await e.userChoice; toast(c && c.outcome === 'accepted' ? '위젯을 추가했습니다 — 바탕화면 · 시작 메뉴의 L9 보스' : '위젯 추가를 취소했습니다'); }catch(x){ toast('이 브라우저에서는 바로 추가할 수 없습니다 — [위젯 열기] 후 메뉴에서 설치하세요'); } }});
+  if(BT_INSTALL) btns.push({id: 'inst', label: '홈 화면 · 바탕화면에 추가', pri: true, run: async () => { const e = BT_INSTALL; BT_INSTALL = null; try{ e.prompt(); const c = await e.userChoice; toast(c && c.outcome === 'accepted' ? '위젯을 추가했습니다 — 바탕화면 · 시작 메뉴의 L9 보스' : '위젯 추가를 취소했습니다'); }catch(x){ toast('이 브라우저에서는 바로 추가할 수 없습니다 — [위젯 열기] 후 메뉴에서 설치하세요'); } }});
   btns.push({id: 'open', label: '위젯 열기 (작은 창)', pri: !BT_INSTALL, run: () => { const w = window.open(url, 'l9wg', mob ? '' : 'popup,width=440,height=780'); if(!w) location.href = url; }});
   showDlg('보스 타이머 위젯', '<div>보스 타이머만 작게 보는 화면입니다. 사이트와 <b>같은 데이터</b>라서 위젯에서 컷 · 등록하면 바로 반영됩니다.</div>' + how, btns, true);
 }
@@ -3727,7 +3729,7 @@ async function pageWidget(){
   return `<section class="wg fr">
     <div class="wgh"><b class="wgl">L9 보스</b><span class="sub">${esc(btSyncLabel())}</span><span class="sp"></span>${inst}<button class="btchip wgbgm${BG.playing && !BG.muted ? ' on' : ''}" id="wgBgm" data-act="bgm-play" title="배경음악 재생 / 일시정지 (전체 사이트와 같은 재생목록 · 음량)">${wgBgmLabel()}</button><button class="btchip" data-act="bgm-next" title="배경음악 다음 곡" aria-label="다음 곡">⏭</button><button class="btchip" data-act="wg-full" title="전체 사이트의 보스 타이머">전체 화면</button></div>
     ${nx ? `<div class="wgnx">다음 젠 <b>${esc(nx.b.name)}</b> <span class="cd" data-bt-at="${nx.b.id}">${btRemain(nx.st, now)}</span> <small>${BX.hmStr(nx.st.at)}</small></div>` : ''}
-    <div class="wgq"><textarea id="btQ" data-in="bt-qc" rows="1" spellcheck="false" aria-label="빠른 컷" placeholder="빠른 컷 — ㅂㅇ ㅋ · 0049 ㄹㄹㅂ ㅋ   Enter">${esc(BTS.qc || '')}</textarea></div><div class="btqp" id="btQp"></div>${pushHtml(true)}${BTUNDO ? `<div class="wgundo">${btUndoChip()}</div>` : ''}
+    <div class="wgq"><textarea id="btQ" data-in="bt-qc" rows="1" spellcheck="false" aria-label="빠른 컷" placeholder="빠른 컷 — ㅂㅇ ㅋ · 0049 ㄹㄹㅂ ㅋ">${esc(BTS.qc || '')}</textarea></div><div class="btqp" id="btQp"></div>${pushHtml(true)}${BTUNDO ? `<div class="wgundo">${btUndoChip()}</div>` : ''}
     <div class="wgreg"><select id="wgRegB" aria-label="등록할 보스"><option value="">보스 골라서 등록 (처치 · 젠 시각)…</option>${[['week', '요일보스'], ['time', '일반 보스'], ['chain', '공허 보스']].map(([t, lab]) => { const bs = btVisible().filter(b => b.type === t).sort((a, b) => a.name.localeCompare(b.name, 'ko')); return bs.length ? `<optgroup label="${lab}">${bs.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select><button class="btn" data-act="wg-reg">등록</button></div>
     <div class="wgf">${seg('wg-n', String(BTW.n), [['6', '6개'], ['10', '10개'], ['20', '20개'], ['0', '전체']])}<button class="btchip${BTW.fav ? ' on' : ''}" data-act="wg-fav">★ 즐겨찾기만</button></div>
     <div class="wgl2">${list.length ? list.map(row).join('') : `<div class="empty" style="padding:18px">${BTW.fav ? '즐겨찾기한 보스 중 ' : ''}다음 젠이 잡힌 보스가 없습니다 — 컷을 등록하면 나옵니다</div>`}</div>
