@@ -1,6 +1,6 @@
 'use strict';
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.37';
+const VERSION = '1.9.38';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -3326,7 +3326,7 @@ function btTick(){
       if((r.st.state === 'wait' || r.st.state === 'soon') && d > 0 && d <= BCFG.pre * 60e3){
         const k = r.b.id + '_' + r.st.at; if(BT_NOTIFIED.has(k)) continue; BT_NOTIFIED.add(k); if(BT_NOTIFIED.size > 400) BT_NOTIFIED.clear();
         if(BCFG.sound) btBeep();
-        try{ if('Notification' in window && Notification.permission === 'granted') new Notification(`${r.b.name} 젠 ${Math.max(1, Math.ceil(d / 60e3))}분 전`, {body: `${BX.hmStr(r.st.at)}${r.b.map ? ' · ' + r.b.map : ''}`, tag: k}); }catch(e){}
+        try{ if('Notification' in window && Notification.permission === 'granted') { const ttl = `${r.b.name} 젠 ${Math.max(1, Math.ceil(d / 60e3))}분 전`; new Notification(ttl, {body: `${ttl}\n${BX.hmStr(r.st.at)} 젠${r.b.map ? ' · ' + r.b.map : ''}`, tag: k}); } }catch(e){}
       }
     }
   }

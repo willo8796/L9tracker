@@ -6,8 +6,10 @@ self.addEventListener('fetch', () => {});
 self.addEventListener('push', e => {
   let d = {};
   try{ d = e.data ? e.data.json() : {}; }catch(x){ d = {title: 'L9 보스', body: e.data ? e.data.text() : ''}; }
-  e.waitUntil(self.registration.showNotification(d.title || 'L9 보스 알림', {
-    body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, icon: 'icon-192.png', badge: 'icon-192.png',
+  // v1.9.38 폰에 따라 제목이 안 보이고 본문만 보일 때가 있어 본문 첫 줄에도 보스 이름 · 단계(제목)를 넣음
+  const title = d.title || 'L9 보스 알림';
+  e.waitUntil(self.registration.showNotification(title, {
+    body: d.body ? title + '\n' + d.body : '', tag: d.tag || undefined, renotify: !!d.tag, icon: 'icon-192.png', badge: 'icon-192.png',
     vibrate: [200, 100, 200], requireInteraction: d.s === 0, data: {url: d.url || 'app.html#boss'},
   }));
 });
