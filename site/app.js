@@ -2,7 +2,7 @@
 /* v1.9.46 홈 화면(설치한 앱)으로 열면 보스 타이머 전체 화면부터 — 예전에 위젯(#wg)으로 설치한 앱도 처음 열 때 전체 화면으로 */
 try{ if((matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) && location.hash === '#wg' && !sessionStorage.getItem('l9start')) history.replaceState(null, '', location.pathname + location.search + '#boss'); sessionStorage.setItem('l9start', '1'); }catch(e){}
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.48';
+const VERSION = '1.9.49';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2424,7 +2424,7 @@ function btClean(b){
   const num = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
   const o = {id: b.id, name: b.name, alias: isStr(b.alias, 20) ? b.alias : '', lvl: isInt(b.lvl) ? b.lvl : null, cat: ['field', 'destroyer', 'guild', 'etc'].includes(b.cat) ? b.cat : 'etc',
     type: ['time', 'week', 'chain'].includes(b.type) ? b.type : 'time', respawn: num(b.respawn) || null, sched: [], after: null, map: isStr(b.map, 40) ? b.map : '',
-    mon: isInt(b.mon) ? b.mon : null, img: isStr(b.img, 60) && /^img\/boss\/[0-9A-Za-z_-]+\.webp$/.test(b.img) ? b.img : null,
+    mon: isInt(b.mon) ? b.mon : null, mons: (Array.isArray(b.mons) ? b.mons : [b.mon]).filter(isInt).slice(0, 4), img: isStr(b.img, 60) && /^img\/boss\/[0-9A-Za-z_-]+\.webp$/.test(b.img) ? b.img : null,
     rew: (Array.isArray(b.rew) ? b.rew : []).filter(isInt).slice(0, 8), rewn: (Array.isArray(b.rewn) ? b.rewn : []).map(x => isStr(x, 40) ? x : '').slice(0, 8), note: isStr(b.note, 200) ? b.note : ''};
   for(const s of Array.isArray(b.sched) ? b.sched.slice(0, 30) : []) if(isObj(s) && isInt(s.d) && s.d >= 0 && s.d <= 6 && isStr(s.t, 5) && BX.hm(s.t) !== null) o.sched.push({d: s.d, t: s.t, end: isStr(s.end, 5) && BX.hm(s.end) !== null ? s.end : null});
   if(isObj(b.after) && isInt(b.after.boss)) o.after = {boss: b.after.boss, delay: num(b.after.delay) || 0, window: num(b.after.window) || null, text: isStr(b.after.text, 80) ? b.after.text : ''};
@@ -2432,7 +2432,11 @@ function btClean(b){
   return o;
 }
 // 타이머에서 뺀 보스 (v1.9.3 사용자 요청: 매일 12:00 · 20:00 파괴자 라탄 · 파르토 · 네드라). bosses.json 을 다시 만들어도 계속 빠짐
-const BT_EXCLUDE = new Set([3001, 3002, 3003]);
+// v1.9.49 사용자 요청: 이카루시아 · 모티 · 네바 · 루쿠스 · 자르하갈(+ 각 공허의 …) · 셀페리온 · 바르카인 도 뺌 (bosses.json 에서도 지움 — 알림 서버도 같은 파일을 읽음)
+const BT_EXCLUDE = new Set([3001, 3002, 3003, 2001, 2009, 2002, 2010, 2003, 2011, 2004, 2012, 2005, 2013, 2007, 2015]);
+// v1.9.49 같이 등장하는 보스는 하나로: 네스트라(1040) → 헬레나(1039) '헬레나 · 네스트라'. 예전 네스트라 기록도 헬레나 쪽으로 셈
+const BT_MERGE = new Map([[1040, 1039]]);
+const btMergeName = new Map([[1039, ['헬레나 · 네스트라', 'ㅎㄹㄴ ㄴㅅㅌㄹ']]]);
 async function btLoad(){
   if(BTD.p) return BTD.p;
   BTD.p = (async () => {
@@ -2440,7 +2444,8 @@ async function btLoad(){
     try{
       const j = await getJSON('boss/bosses.json');
       if(!j || j.v !== 1 || !Array.isArray(j.bosses)) throw new Error('보스 데이터 형식이 맞지 않습니다');
-      BTD.boss = j.bosses.slice(0, 500).map(btClean).filter(b => b && !BT_EXCLUDE.has(b.id)); BTD.date = isStr(j.date, 10) ? j.date : '';
+      BTD.boss = j.bosses.slice(0, 500).map(btClean).filter(b => b && !BT_EXCLUDE.has(b.id) && !BT_MERGE.has(b.id)); BTD.date = isStr(j.date, 10) ? j.date : '';
+      for(const b of BTD.boss){ const m = btMergeName.get(b.id); if(m){ b.name = m[0]; b.alias = m[1]; } }   // bosses.json 을 다시 만들어도 묶음 유지
       BTD.by = new Map(BTD.boss.map(b => [b.id, b]));
     }catch(e){ BTD.err = /404/.test(e.message || '') ? 'none' : (e.message || String(e)); }
     BTD.ready = true;
@@ -2540,8 +2545,8 @@ function btMembers(){ return Object.entries(bd().members).filter(([k, r]) => !r.
 const BT_LK = '__lk';
 const btLkOf = r => Array.isArray(r?.part) && r.part.includes(BT_LK);
 const btPartOf = r => (Array.isArray(r?.part) ? r.part : []).filter(x => x !== BT_LK);
-function btCuts(){ return Object.entries(bd().cuts).filter(([k, r]) => !r.del).map(([k, r]) => Object.assign({k}, r, {part: btPartOf(r), lk: btLkOf(r)})); }
-function btCutGet(k){ const r = k ? bd().cuts[k] : null; return r && !r.del ? Object.assign({k}, r, {part: btPartOf(r), lk: btLkOf(r)}) : null; }
+function btCuts(){ return Object.entries(bd().cuts).filter(([k, r]) => !r.del).map(([k, r]) => Object.assign({k}, r, {b: BT_MERGE.get(r.b) || r.b, part: btPartOf(r), lk: btLkOf(r)})); }
+function btCutGet(k){ const r = k ? bd().cuts[k] : null; return r && !r.del ? Object.assign({k}, r, {b: BT_MERGE.get(r.b) || r.b, part: btPartOf(r), lk: btLkOf(r)}) : null; }
 const btLkToast = () => toast('저장(잠김)된 기록입니다 — [해제]한 뒤 고치세요');
 const btSale = k => { const r = bd().sales[k]; return r && !r.del ? r : null; };
 const btIsWk = c => BTD.by.get(c.b)?.type === 'week';   // v1.9.6: 분배 구분은 보스 종류로 (요일보스 / 그 외)
@@ -2589,7 +2594,7 @@ function btTagsCalc(G){
   let mi = null, byMon = null;
   if(G){ mi = new Map(G.mons.map((x, i) => [x[0], i])); byMon = new Map(); for(let i = 0; i < G.nm; i++){ const s = G.u[i * 5]; let a = byMon.get(s); if(!a) byMon.set(s, a = []); a.push(i); } }
   for(const b of BTD.boss){
-    const all = G && b.mon != null && mi.has(b.mon) ? (byMon.get(mi.get(b.mon)) || []).map(i => G.items[G.u[i * 5 + 1]]) : [];
+    const all = G ? b.mons.filter(x => mi.has(x)).flatMap(x => byMon.get(mi.get(x)) || []).map(i => G.items[G.u[i * 5 + 1]]) : [];   // v1.9.49 묶은 보스(헬레나 · 네스트라)는 두 몬스터 드랍 모두
     const sad = (b.rewn || []).some(n => /안장/.test(n)) || all.some(it => /안장/.test(it[1])), myth = gm >= 0 && all.some(it => it[2] === gm);
     if(sad || myth) m.set(b.id, {sad, myth});
   }
@@ -3241,11 +3246,11 @@ async function btFillLoot(){
     G.monIdx = new Map(G.mons.map((m, i) => [m[0], i])); G.itemIdx = new Map(G.items.map((it, i) => [it[0], i])); G.byMon = new Map();
     for(let i = 0; i < G.nm; i++){ const s = G.u[i * 5]; let a = G.byMon.get(s); if(!a) G.byMon.set(s, a = []); a.push(i); }
   }
-  const mi = b.mon != null ? G.monIdx.get(b.mon) : undefined;
+  const mis = b.mons.map(x => G.monIdx.get(x)).filter(x => x !== undefined);
   const rewI = new Set(b.rew.map(x => G.itemIdx.get(x)).filter(x => x !== undefined));
   // v1.9.32 신화 등 높은 등급은 확률이 낮아 '확률 높은 60개'에서 늘 밀려남 → 주요 보상 · 신화를 맨 위에 항상, 그다음 확률순 + 등급 고르기
   const gM = G.grades.indexOf('신화'), grOf = r => G.items[r.ii][2];
-  const all = (mi !== undefined ? G.byMon.get(mi) || [] : []).map(i => ({i, ii: G.u[i * 5 + 1], rate: rateOf(G, i)}));
+  const all = mis.flatMap(m => G.byMon.get(m) || []).map(i => ({i, ii: G.u[i * 5 + 1], rate: rateOf(G, i)}));
   const gcnt = new Map(); for(const r of all) gcnt.set(grOf(r), (gcnt.get(grOf(r)) || 0) + 1);
   const lg = Number.isInteger(BTS.lg) && gcnt.has(BTS.lg) ? BTS.lg : -1;
   const pri = r => rewI.has(r.ii) ? 2 : grOf(r) === gM ? 1 : 0;
@@ -3262,7 +3267,7 @@ async function btFillLoot(){
     ${rows.length ? `<div class="tbl" style="margin:6px 0 0"><table class="rk drt"><tr><th class="l">아이템</th><th>확률</th><th class="hide-s">개수</th></tr>
       ${rows.slice(0, lim).map(r => `<tr class="rkrow${rewI.has(r.ii) ? ' drbest' : ''}" data-act="bt-item" data-v="${r.ii}" tabindex="0"><td class="l"><b style="color:${GRADE_C[G.items[r.ii][2]] || ''}">${esc(G.items[r.ii][1])}</b> ${gradeTag(G, G.items[r.ii][2])}</td>
       <td><b class="dg">${nu(rateStr(r.rate))}</b></td><td class="hide-s">${amtStr(G.u[r.i * 5 + 3], G.u[r.i * 5 + 4])}개</td></tr>`).join('')}</table></div>${rows.length > lim ? `<div class="sub" style="padding:6px 0">${nTop ? '주요 보상 · 신화 전부 + ' : ''}확률 높은 순으로 ${nf(lim)}개까지 표시 (전체 ${nf(rows.length)}개 — 위 [등급]으로 거르거나 드랍율 메뉴)</div>` : ''}`
-      : `<div class="sub" style="padding:6px 0">${mi === undefined ? '드랍표에 이 보스의 몬스터가 없습니다' : '드랍 목록이 없습니다'}</div>`}${detail ? `<div class="btdet">${detail}</div>` : ''}`;
+      : `<div class="sub" style="padding:6px 0">${!mis.length ? '드랍표에 이 보스의 몬스터가 없습니다' : '드랍 목록이 없습니다'}</div>`}${detail ? `<div class="btdet">${detail}</div>` : ''}`;
   el.innerHTML = NB(el.innerHTML);
 }
 function btDiscord(){
