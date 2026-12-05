@@ -268,7 +268,21 @@ function makeFirebase(config, code){
       }));
       offs.push(() => { if(rootOff) rootOff(); clearTimeout(rt); });
       this._sw = v => { switching = v; };
-      offs.push(DB.onValue(DB.ref(db, '.info/connected'), s => h.status(s.val() ? 'online' : 'offline', s.val() ? '' : '연결 끊김 — 기록은 이 기기에 저장되고 연결되면 올라갑니다')));
+      // v1.9.48 폰: 화면이 꺼지거나 앱이 뒤로 가면 연결이 끊기고, 돌아와도 한참 '오프라인' — 화면이 다시 보이면 · 망이 돌아오면 바로 다시 붙임
+      let conn = false, downAt = 0, kick = 0, wd = null;
+      const reconnect = why => {
+        if(dead || conn || !db) return; const now = Date.now(); if(now - kick < 4000) return; kick = now;
+        try{ DB.goOffline(db); DB.goOnline(db); }catch(e){}
+        if(!auth.currentUser) AU.signInAnonymously(auth).catch(() => {});
+      };
+      const show = () => { if(dead) return; if(conn){ h.status('online', ''); return; }
+        const down = Date.now() - downAt; h.status(down < 20000 || document.visibilityState !== 'visible' ? 'connecting' : 'offline', down < 20000 ? '다시 연결 중…' : '연결 끊김 — 기록은 이 기기에 저장되고 연결되면 올라갑니다 (자동으로 다시 시도 중)'); };
+      offs.push(DB.onValue(DB.ref(db, '.info/connected'), s => { conn = !!s.val(); if(!conn) downAt = downAt || Date.now(); else downAt = 0; show(); }));
+      const onWake = () => { if(document.visibilityState === 'visible'){ if(!conn){ downAt = downAt || Date.now(); reconnect('wake'); } show(); } };
+      ['visibilitychange', 'pageshow', 'focus', 'online'].forEach(ev => (ev === 'visibilitychange' ? document : window).addEventListener(ev, onWake));
+      offs.push(() => ['visibilitychange', 'pageshow', 'focus', 'online'].forEach(ev => (ev === 'visibilitychange' ? document : window).removeEventListener(ev, onWake)));
+      wd = setInterval(() => { if(dead || conn || document.visibilityState !== 'visible') return; if(Date.now() - downAt > 6000) reconnect('watchdog'); show(); }, 5000);   // 끊긴 채로 6초 넘으면 다시 붙이기 (보이는 동안만)
+      offs.push(() => clearInterval(wd));
     },
     write(sec, key, rec){
       if(!api || !db) return;
