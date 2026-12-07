@@ -2,7 +2,7 @@
 /* v1.9.46 홈 화면(설치한 앱)으로 열면 보스 타이머 전체 화면부터 — 예전에 위젯(#wg)으로 설치한 앱도 처음 열 때 전체 화면으로 */
 try{ if((matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) && location.hash === '#wg' && !sessionStorage.getItem('l9start')) history.replaceState(null, '', location.pathname + location.search + '#boss'); sessionStorage.setItem('l9start', '1'); }catch(e){}
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.49';
+const VERSION = '1.9.51';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2468,7 +2468,10 @@ async function pushCheck(){
   if(!('serviceWorker' in navigator) || location.protocol !== 'https:' && location.hostname !== 'localhost'){ PUSH.st = 'none'; return; }
   if(!('PushManager' in window) || !('Notification' in window)){ PUSH.st = ios && !standalone ? 'ios' : 'none'; return; }
   if(Notification.permission === 'denied'){ PUSH.st = 'denied'; return; }
-  try{ const {sub} = await pushSub(); PUSH.st = sub ? 'on' : 'off'; }catch(e){ PUSH.st = 'off'; }
+  try{ const {sub} = await pushSub(); PUSH.st = sub ? 'on' : 'off';
+    // v1.9.50 앱을 열 때마다 서버에 다시 등록 — 서버가 지웠거나(만료 · 재설치) 놓친 기기도 저절로 다시 받게
+    if(sub) pushApi('/sub', {sub: sub.toJSON(), steps: PUSH.steps, kind: BCFG.kind || 'all'}).catch(() => {});
+  }catch(e){ PUSH.st = 'off'; }
 }
 async function pushOn(){
   if(PUSH.busy) return; PUSH.busy = true; PUSH.err = '';
@@ -3585,12 +3588,18 @@ function btDiaTab(){
       <input type="date" id="btSlT" value="${inP ? today : d.p.to}" aria-label="판매 날짜">
       <button class="btn pri" data-act="bt-sladd">추가</button></div>`;
   const sdis = adm ? '' : ' disabled';
-  const list = d.sales.length ? `<div class="btsll">${d.sales.map(x => `<div class="slr"><input type="date" class="d" data-ch="bt-sldate" data-k="${esc(x.k)}" value="${BX.ymd(x.t)}" aria-label="판매 날짜"${sdis}>
+  // v1.9.51 판매 내역: 5건씩 쪽 나눔 + 날짜 조회(그 날 판매 — 보고 있는 기간과 상관없이)
+  const sq = /^\d{4}-\d{2}-\d{2}$/.test(BTS.sld || '') ? BTS.sld : '', src = sq ? btSaleList(null).filter(x => BX.ymd(x.t) === sq) : d.sales;
+  const spn = Math.max(1, Math.ceil(src.length / 5)); BTS.slp = Math.min(Math.max(0, BTS.slp | 0), spn - 1);
+  const pg = src.slice(BTS.slp * 5, BTS.slp * 5 + 5), sTot = src.reduce((a, x) => a + (x.dia || 0), 0);
+  const slf = `<div class="ctrls slf"><span class="lbl">날짜 조회</span><input type="date" data-ch="bt-sld" value="${sq}" aria-label="판매 날짜 조회" style="width:auto">${sq ? '<button class="btchip" data-act="bt-sld0">전체 보기</button>' : ''}<span class="sub">${sq ? `${sq} 판매 ${nf(src.length)}건 · ${nf(sTot)} 다이아 (보고 있는 기간과 상관없이)` : `이 기간 ${nf(src.length)}건 · 최신순 5건씩`}</span></div>`;
+  const spg = spn > 1 ? `<div class="hpg slpg"><button type="button" class="btchip" data-act="bt-slpg" data-v="-1"${BTS.slp ? '' : ' disabled'}>‹ 최근</button><span class="sub">${BTS.slp + 1} / ${spn}쪽 · ${BTS.slp * 5 + 1}~${BTS.slp * 5 + pg.length}번째</span><button type="button" class="btchip" data-act="bt-slpg" data-v="1"${BTS.slp < spn - 1 ? '' : ' disabled'}>이전 ›</button></div>` : '';
+  const list = slf + (src.length ? `<div class="btsll">${pg.map(x => `<div class="slr"><input type="date" class="d" data-ch="bt-sldate" data-k="${esc(x.k)}" value="${BX.ymd(x.t)}" aria-label="판매 날짜"${sdis}>
       <input class="it" data-ch="bt-slitem" data-k="${esc(x.k)}" value="${esc(x.item)}" maxlength="60" aria-label="판매 아이템"${sdis}>
       <span class="diaw"><input class="dia" data-ch="bt-sldia" data-k="${esc(x.k)}" data-in="bt-comma" inputmode="numeric" value="${x.dia != null ? nf(x.dia) : ''}" aria-label="받은 다이아"${sdis}><span>다이아</span></span>
       ${adm ? `<button class="btchip del" data-act="bt-sldel" data-k="${esc(x.k)}">삭제</button>` : ''}</div>`).join('')}
-    <div class="slr tot"><span class="d">합계</span><span class="it sub">${nf(d.sales.length)}건</span><span class="diaw"><b class="dg">${nf(S.total)}</b><span>다이아</span></span></div></div>`
-    : '<div class="empty" style="padding:12px 16px">이 기간 판매 내역이 없습니다</div>';
+    ${spg}<div class="slr tot"><span class="d">${sq ? '그 날 합계' : '합계'}</span><span class="it sub">${nf(src.length)}건</span><span class="diaw"><b class="dg">${nf(sq ? sTot : S.total)}</b><span>다이아</span></span></div></div>`
+    : `<div class="empty" style="padding:12px 16px">${sq ? `${sq} 판매 내역이 없습니다` : '이 기간 판매 내역이 없습니다'}</div>`);
   // 2. 썰자 · 기타: 길드원 | 썰자 다이아 | 기타 다이아 | 합 — 한 줄씩 같은 칸에 맞춤
   const xq = String(BTS.xq || '').trim(), xs = d.mem.filter(m => btNameHit(m.n, xq) && (!BTS.x0 || d.direct[m.id]));
   const dv = (id, k) => { const v = d.direct[id]?.[k]; return v ? nf(v) : ''; };
@@ -3806,6 +3815,8 @@ async function btAct(act, b){
       if(!confirm(`고른 처치 ${cs.length}건을 삭제할까요?\n\n${cs.slice(0, 8).map(c => `· ${BX.hmStr(c.t)} ${btNm(BTD.by.get(c.b))}`).join('\n')}${cs.length > 8 ? `\n· … 외 ${cs.length - 8}건` : ''}\n\n참여 체크 ${np}개${ns ? ` · 증빙 사진 ${ns}장` : ''}도 함께 지워집니다. 되돌릴 수 없습니다.`)) break;
       { const snap = btSnap(); cs.forEach(c => btCutDelete(c.k)); btUndoMark(snap, `처치 ${cs.length}건 삭제`); } BTKSEL.clear(); BTS.kselm = false; toast(`처치 ${cs.length}건을 삭제했습니다`); btUndoToast(); await redo(); break;
     }
+    case 'bt-slpg': BTS.slp = (BTS.slp | 0) + (Number(v) || 0); await redo(); break;
+    case 'bt-sld0': BTS.sld = ''; BTS.slp = 0; await redo(); break;
     case 'bt-sladd': {
       if(!btAdmin()){ toast('운영진만 입력할 수 있습니다'); break; }
       const item = ($('#btSlI').value || '').trim().slice(0, 60), ds = ($('#btSlD').value || '').replace(/[,\s]/g, ''), day = $('#btSlT').value;
@@ -4049,6 +4060,7 @@ function btChange(e){
     case 'bt-psort': BTS.ps = val; render(); break;
     case 'bt-dsort': BTS.ds = val; render(); break;
     case 'bt-sortsel': BTF.sort = val; BTF.dir = 1; saveBTF(); render(); break;
+    case 'bt-sld': BTS.sld = val; BTS.slp = 0; render(); break;   // v1.9.51 판매 날짜 조회
     case 'bt-from': case 'bt-to': BTS[ch === 'bt-from' ? 'from' : 'to'] = val; BTS.per = 'range'; saveBTS(); render(); break;
     case 'bt-mname': { const m = btMembers().find(x => x.id === t.dataset.id), n = val.trim().slice(0, 20); BTS.mem = true; if(m && n && n !== m.n) BSTORE.set('members', m.id, {n, o: m.o}); else t.value = m ? m.n : ''; break; }
     case 'bt-swk': btSaleUpdate(t.dataset.c, {wk: val === '1'}); break;
