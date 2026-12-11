@@ -2,7 +2,7 @@
 /* v1.9.46 홈 화면(설치한 앱)으로 열면 보스 타이머 전체 화면부터 — 예전에 위젯(#wg)으로 설치한 앱도 처음 열 때 전체 화면으로 */
 try{ if((matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) && location.hash === '#wg' && !sessionStorage.getItem('l9start')) history.replaceState(null, '', location.pathname + location.search + '#boss'); sessionStorage.setItem('l9start', '1'); }catch(e){}
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.51';
+const VERSION = '1.9.52';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2524,7 +2524,9 @@ function btStoreInit(){
   BSTORE = BS.createStore({key: btMock() ? 'l9boss.v1.m.' + btDev() : 'l9boss.v1'});
   let t = null;
   let errAt = 0;
-  BSTORE.subscribe(() => { const st = BSTORE.status; if(st.errAt && st.errAt !== errAt){ errAt = st.errAt; toast(st.err); } clearTimeout(t); t = setTimeout(() => { if(route() === 'boss' && !btBusy()) render(); }, 60); });
+  // v1.9.52 다른 사람 기록이 들어왔는데 그 순간 입력 중이면 안 그리고 끝나던 것 → 한가해질 때까지 기다렸다 그림 (위젯도)
+  const redraw = () => { if(route() !== 'boss' && route() !== 'wg') return; if(btBusy()){ t = setTimeout(redraw, 700); return; } render(); };
+  BSTORE.subscribe(() => { const st = BSTORE.status; if(st.errAt && st.errAt !== errAt){ errAt = st.errAt; toast(st.err); } clearTimeout(t); t = setTimeout(redraw, 60); });
   btConnect();
   return BSTORE;
 }
@@ -2535,7 +2537,9 @@ function btConnect(){
     else BSTORE.disconnect();
   }catch(e){ BSTORE.setStatus('offline', e.message); }
 }
-const btBusy = () => busyUI() || document.activeElement?.tagName === 'TEXTAREA';
+// v1.9.52 손가락이 화면에 닿은 직후(0.7초)엔 다시 그리지 않음 — 폰에서 [컷]을 누르는 사이 목록이 새로 그려져 눌림이 사라지던 것
+let BT_PTR = 0; document.addEventListener('pointerdown', () => { BT_PTR = Date.now(); }, true);
+const btBusy = () => busyUI() || document.activeElement?.tagName === 'TEXTAREA' || Date.now() - BT_PTR < 700;
 const bd = () => BSTORE.get();
 const bset = (name, d) => { const r = bd().settings[name]; return r && !r.del ? r.v : d; };
 const bsetSave = (name, v) => BSTORE.set('settings', name, {v});
@@ -4727,6 +4731,11 @@ document.addEventListener('input', e => {
   if(e.target.dataset?.in === 'bt-xq'){ BTS.xq = e.target.value; clearTimeout(QT); QT = setTimeout(render, 250); }
   if(e.target.dataset?.in === 'bt-pq'){ BTS.pq = e.target.value; clearTimeout(QT); QT = setTimeout(render, 250); }
   if(e.target.dataset?.in === 'bt-sq'){ BTS.sq = e.target.value; clearTimeout(QT); QT = setTimeout(render, 250); }
+  // v1.9.52 폰 한글 자판: Enter 가 keydown(229 · 조합 중)으로 와서 실행이 안 되고 줄바꿈만 들어가던 것 → 끝에 줄바꿈이 들어오면 실행
+  if((e.target.id === 'btQ' || e.target.id === 'btQg') && (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph' || (e.inputType === 'insertText' && e.data === '\n'))){
+    const t = e.target, v = t.value;
+    if(t.selectionStart === v.length && /\n$/.test(v) && v.trim()){ t.value = v.replace(/\n+$/, ''); if(t.id === 'btQ'){ BTS.qc = t.value; btQRun(); } else { BTS.qg = t.value; btQGRun(); } return; }
+  }
   if(e.target.dataset?.in === 'bt-qc'){ BTS.qc = e.target.value; btQPreview(); }
   if(e.target.dataset?.in === 'bt-qg'){ BTS.qg = e.target.value; btQGPreview(); }
   if(e.target.dataset?.in === 'rk-q'){ RK.q = e.target.value; RK.page = 0; clearTimeout(QT); QT = setTimeout(render, 250); }
