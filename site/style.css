@@ -2188,3 +2188,10 @@ body:not(.wmode) main{padding-bottom:84px}
   .cgwsf .seg{display:grid;grid-template-columns:repeat(4,1fr)}
   .cgwsf .seg button{text-align:center;padding:7px 2px}
 }
+
+/* v1.9.56 [다시 연결] */
+.btreconn{border-color:var(--amb);color:var(--amb);padding:5px 12px;font-size:12px;font-weight:700;margin-left:8px;animation:btrcp 1.6s ease-in-out infinite}
+.btreconn.sm{padding:2px 8px;font-size:11px;margin-left:6px}
+.btreconn:hover{background:rgba(255,190,80,.12)}
+@keyframes btrcp{50%{box-shadow:0 0 10px rgba(255,190,80,.45)}}
+@media (max-width:640px){ .bar .btreconn{margin-left:0;width:100%;padding:9px 12px;font-size:13px} }

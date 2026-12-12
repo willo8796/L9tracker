@@ -2,7 +2,7 @@
 /* v1.9.46 홈 화면(설치한 앱)으로 열면 보스 타이머 전체 화면부터 — 예전에 위젯(#wg)으로 설치한 앱도 처음 열 때 전체 화면으로 */
 try{ if((matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) && location.hash === '#wg' && !sessionStorage.getItem('l9start')) history.replaceState(null, '', location.pathname + location.search + '#boss'); sessionStorage.setItem('l9start', '1'); }catch(e){}
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.55';
+const VERSION = '1.9.56';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -3638,6 +3638,15 @@ function btDiaTab(){
 }
 
 /* ---------- 설정 탭 */
+// v1.9.56 [다시 연결]: 공유 모드인데 온라인이 아닐 때만 보임 — Firebase 를 처음부터 다시 붙임(새 연결 · 익명 로그인 다시)
+function btReconnBtn(cls = ''){ const s = BSTORE?.status; return s && s.mode !== 'local' && s.state !== 'online' ? `<button class="btn btreconn ${cls}" data-act="bt-reconn" title="길드 공유 서버(Firebase)에 다시 연결합니다">↻ 다시 연결</button>` : ''; }
+let BT_RC = 0;
+function btReconnect(){
+  if(Date.now() - BT_RC < 3000) return; BT_RC = Date.now();
+  toast('길드 공유 서버에 다시 연결하는 중…');
+  btConnect();
+  setTimeout(() => { const s = BSTORE.status; toast(s.state === 'online' ? '연결됐습니다 — 기록을 다시 맞췄습니다' : '아직 연결되지 않았습니다 — 와이파이/데이터를 확인하고 다시 누르거나 앱을 껐다 켜 주세요'); }, 12000);
+}
 function btSyncLabel(){
   const s = BSTORE.status;
   if(s.mode === 'local') return '이 기기에만 저장';
@@ -3683,7 +3692,7 @@ function btSetTab(){
       ${bl.length ? `<div class="tbl" style="margin:0"><table class="rk drt btbs"><tr><th class="l">보스</th><th>종류</th><th>리젠 간격 · 일정</th><th>숨기기</th></tr>${boss}</table></div>` : '<div class="empty">맞는 보스가 없습니다</div>'}`)
     + sec('bak', false, '초기화 백업 · 되살리기', '초기화 전 상태 자동 저장', btBakSec())
     + sec('sync', s.mode === 'local' || s.state !== 'online', '길드 공유 (동기화)', esc(btSyncLabel()), `
-      <div class="ctrls">${BT_FIX ? '<span class="lbl">연결 상태</span>' : `<span class="lbl">저장 방식</span>${seg('bt-sync', BCFG.sync, syncOpts)}`}<span class="btb s-${s.state === 'online' ? 'present' : s.state === 'offline' ? 'late' : 'none'}">${esc(btSyncLabel())}</span></div>
+      <div class="ctrls">${BT_FIX ? '<span class="lbl">연결 상태</span>' : `<span class="lbl">저장 방식</span>${seg('bt-sync', BCFG.sync, syncOpts)}`}<span class="btb s-${s.state === 'online' ? 'present' : s.state === 'offline' ? 'late' : 'none'}">${esc(btSyncLabel())}</span>${btReconnBtn()}</div>
       ${BT_FIX ? `<p class="hint2"><b>이 사이트는 길드 코드 ${esc(BT_FIX.code)} 에 자동으로 연결됩니다.</b> 길드원은 따로 입력할 것이 없습니다. (길드 코드 · 연결 정보는 사이트의 boss/guild.json 에서 정합니다)</p>` : BCFG.sync === 'local' ? '<p class="hint2">지금은 이 브라우저에만 기록합니다. 길드원과 같이 쓰려면 [Firebase 공유]를 고르세요 (설정 방법: 프로그램 폴더의 보스타이머_Firebase설정).</p>' : `<div class="btcfg">
       <div class="f"><label>길드 코드 (4~40자 영문 · 숫자 · - _) — 길드원이 같은 코드를 입력하면 같은 기록을 봅니다</label><input id="btCode" value="${esc(BCFG.code)}" maxlength="40" autocomplete="off"></div>
       <div class="f"><label>Firebase 설정값 (콘솔의 firebaseConfig 를 그대로 붙여넣기)</label><textarea class="memo" id="btFb" rows="4" spellcheck="false" placeholder='{ "apiKey": "...", "databaseURL": "https://...firebasedatabase.app", ... }'>${esc(BCFG.fb)}</textarea></div>
@@ -3749,7 +3758,7 @@ async function pageWidget(){
       <button class="btn${r.st.state === 'present' || r.st.state === 'late' ? ' pri' : ''} wgc" data-act="bt-cut" data-v="${r.b.id}">컷</button><button class="btn wgc" data-act="bt-edit" data-v="${r.b.id}" title="처치 시각 · 젠 시각 등록 / 고치기">등록</button></div>`;
   const inst = BT_INSTALL ? '<button class="btchip" data-act="wg-install" title="이 위젯을 앱으로 설치(작은 창)">앱 설치</button>' : '';
   return `<section class="wg fr">
-    <div class="wgh"><b class="wgl">L9 보스</b><span class="sub">${esc(btSyncLabel())}</span><span class="sp"></span>${inst}<button class="btchip wgbgm${BG.playing && !BG.muted ? ' on' : ''}" id="wgBgm" data-act="bgm-play" title="배경음악 재생 / 일시정지 (전체 사이트와 같은 재생목록 · 음량)">${wgBgmLabel()}</button><button class="btchip" data-act="bgm-next" title="배경음악 다음 곡" aria-label="다음 곡">⏭</button><button class="btchip" data-act="wg-full" title="전체 사이트의 보스 타이머">전체 화면</button></div>
+    <div class="wgh"><b class="wgl">L9 보스</b><span class="sub">${esc(btSyncLabel())}</span>${btReconnBtn('sm')}<span class="sp"></span>${inst}<button class="btchip wgbgm${BG.playing && !BG.muted ? ' on' : ''}" id="wgBgm" data-act="bgm-play" title="배경음악 재생 / 일시정지 (전체 사이트와 같은 재생목록 · 음량)">${wgBgmLabel()}</button><button class="btchip" data-act="bgm-next" title="배경음악 다음 곡" aria-label="다음 곡">⏭</button><button class="btchip" data-act="wg-full" title="전체 사이트의 보스 타이머">전체 화면</button></div>
     ${nx ? `<div class="wgnx">다음 젠 <b>${esc(nx.b.name)}</b> <span class="cd" data-bt-at="${nx.b.id}">${btRemain(nx.st, now)}</span> <small>${BX.hmStr(nx.st.at)}</small></div>` : ''}
     <div class="wgq"><textarea id="btQ" data-in="bt-qc" rows="1" spellcheck="false" aria-label="빠른 컷" placeholder="빠른 컷 — ㅂㅇ ㅋ · 0049 ㄹㄹㅂ ㅋ">${esc(BTS.qc || '')}</textarea></div><div class="btqp" id="btQp"></div>${pushHtml(true)}${BTUNDO ? `<div class="wgundo">${btUndoChip()}</div>` : ''}
     <div class="wgreg"><select id="wgRegB" aria-label="등록할 보스"><option value="">보스 골라서 등록 (처치 · 젠 시각)…</option>${[['week', '요일보스'], ['time', '일반 보스'], ['chain', '공허 보스']].map(([t, lab]) => { const bs = btVisible().filter(b => b.type === t).sort((a, b) => a.name.localeCompare(b.name, 'ko')); return bs.length ? `<optgroup label="${lab}">${bs.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select><button class="btn" data-act="wg-reg">등록</button></div>
@@ -3766,7 +3775,7 @@ async function pageBoss(){
   const body = BTS.tab === 'part' ? btPartTab() : BTS.tab === 'shot' ? btShotTab() : BTS.tab === 'dia' ? btDiaTab() : BTS.tab === 'set' ? btSetTab() : btTimer(now);
   setTimeout(() => { if(BTS.tab === 'timer'){ btQPreview(); btQGPreview(); if(BTS.open) btFillLoot(); } btShotHydrate(); }, 0);
   return `<section class="ov fr btpg">${NODES}
-    <div class="bar"><span class="sid g">보스 타이머</span><span style="margin-left:auto;font-size:12px;color:var(--dim)">${esc(btSyncLabel())} · 보스 ${nf(BTD.boss.length)}종${BTD.date ? ' · 데이터 ' + esc(BTD.date) : ''}</span></div>
+    <div class="bar"><span class="sid g">보스 타이머</span><span style="margin-left:auto;font-size:12px;color:var(--dim)">${esc(btSyncLabel())} · 보스 ${nf(BTD.boss.length)}종${BTD.date ? ' · 데이터 ' + esc(BTD.date) : ''}</span>${btReconnBtn()}</div>
     <div class="ctrls drtab">${seg('bt-tab', BTS.tab, BTAB)}</div>${body}</section>`;
 }
 
@@ -4031,6 +4040,7 @@ async function btAct(act, b){
       if(BCFG.sync === 'firebase'){ try{ BS.parseFbConfig(fb); }catch(e){ toast(e.message); break; } }
       BCFG.code = code; BCFG.fb = fb; BS.saveCfg(BCFG); btConnect(); toast('연결을 시도합니다'); await redo(); break;
     }
+    case 'bt-reconn': btReconnect(); await redo(); break;
     case 'bt-sdisc': BCFG.sync = 'local'; BS.saveCfg(BCFG); btConnect(); toast('이 기기에만 저장합니다 (기록은 그대로 남습니다)'); await redo(); break;
     case 'bt-notify': BCFG.notify = v === '1'; BS.saveCfg(BCFG); if(BCFG.notify && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); await redo(); break;
     case 'bt-flash': BCFG.flash = v === '1'; BS.saveCfg(BCFG); await redo(); break;
