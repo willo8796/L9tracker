@@ -2,7 +2,7 @@
 /* v1.9.46 홈 화면(설치한 앱)으로 열면 보스 타이머 전체 화면부터 — 예전에 위젯(#wg)으로 설치한 앱도 처음 열 때 전체 화면으로 */
 try{ if((matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) && location.hash === '#wg' && !sessionStorage.getItem('l9start')) history.replaceState(null, '', location.pathname + location.search + '#boss'); sessionStorage.setItem('l9start', '1'); }catch(e){}
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.53';
+const VERSION = '1.9.54';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -4104,8 +4104,10 @@ document.addEventListener('toggle', e => { if(route() !== 'boss') return; const 
 /* ============================================================ 닉네임 이력 (v1.8.0)
    changes.json 의 rn: [날짜, 판정(0 확실 · 1 유력), 전 월드, 전 서버, 전 닉네임, 전 길드, 후 월드, 후 서버, 후 닉네임, 후 길드, 지금 닉네임, 지금 월드]
    변경 전 닉네임 · 변경 후 닉네임 · 그때 길드를 보고, 예전 닉네임으로 지금 캐릭터를 찾음 */
-const NM = Object.assign({q: '', by: '', w: 0, lv: -1, more: 100}, pickVals(lsJson('l9names', sessionStorage), {q: ['s', 40], by: ['e', ['', 'old', 'new', 'guild']], w: ['n', 0, 99], lv: ['n', -1, 1]}, {}));
-function saveNM(){ try{ sessionStorage.setItem('l9names', JSON.stringify({q: NM.q, by: NM.by, w: NM.w, lv: NM.lv})); }catch(e){} }
+const NM = Object.assign({q: '', by: '', w: 0, s: 0, lv: -1, more: 100}, pickVals(lsJson('l9names', sessionStorage), {q: ['s', 40], by: ['e', ['', 'old', 'new', 'guild']], w: ['n', 0, 99], s: ['n', 0, 99], lv: ['n', -1, 1]}, {}));
+function saveNM(){ try{ sessionStorage.setItem('l9names', JSON.stringify({q: NM.q, by: NM.by, w: NM.w, s: NM.s, lv: NM.lv})); }catch(e){} }
+// v1.9.54 월드 · 서버 필터: 변경 전 자리나 변경 후(후보) 자리 중 하나라도 맞으면 보여 줌
+function nmPlaceOk(g){ if(!NM.w) return true; const ok = (w, s) => w === NM.w && (!NM.s || s === NM.s); return ok(g.fw, g.fs) || (g.sure ? [g.sure] : g.likely).some(x => ok(x[6], x[7])); }
 function rnNow(x){ return x[10] === '?' ? null : {w: x[10] ? x[11] : x[6], n: x[10] || x[8]}; }
 function rnWhere(w, s, g){ return `${esc(wName(w))}${s ? ' ' + serverLabel(s) : ''} · ${g ? esc(g) : '<span class="sub" style="display:inline">길드 없음</span>'}`; }
 function rnMatch(x, q, by){
@@ -4139,7 +4141,7 @@ function gCard(g, q, opt = {}){
       ${L.length > top.length ? `<button class="btn sm" data-act="nm-open" data-k="${esc(g.k)}">후보 ${L.length - top.length}명 더 보기</button>` : ''}</div>`;
   }
   return `<div class="gcard ${g.sure ? 'sure' : 'lk'}"><div class="gd">${esc(dayStr(g.d).slice(5))}</div>
-    <div class="gfrom">${hl(g.fn)}<div class="sub">${rnWhere(g.fw, g.fs, g.fg)}</div></div><div class="arrow">→</div>${body}</div>`;
+    <div class="gfrom"><span class="gtag">변경 전</span>${hl(g.fn)}<div class="sub">${rnWhere(g.fw, g.fs, g.fg)}</div></div><div class="arrow">→</div>${body}</div>`;
 }
 const NMOPEN = new Set();
 async function pageNames(){
@@ -4147,18 +4149,21 @@ async function pageNames(){
   if(!ri) return blank('닉네임 이력이 아직 없습니다', '다음 수집(v1.8.0 수집기)부터 만들어집니다');
   const G = ri.groups, q = NM.q.trim();
   const ws = [...new Set(G.flatMap(g => [g.fw, ...(g.sure ? [g.sure] : g.likely).map(x => x[6])]))].sort((a, b) => a - b);
-  const list = G.filter(g => (NM.lv < 0 || (NM.lv === 0 ? !!g.sure : !g.sure)) && (!NM.w || g.fw === NM.w || (g.sure ? [g.sure] : g.likely).some(x => x[6] === NM.w)) && gMatch(g, q, NM.by)).sort(gSort(q));
+  const ss = NM.w ? [...new Set(G.flatMap(g => [g.fw === NM.w ? g.fs : 0, ...(g.sure ? [g.sure] : g.likely).map(x => x[6] === NM.w ? x[7] : 0)]))].filter(Boolean).sort((a, b) => a - b) : [];
+  if(NM.s && !ss.includes(NM.s)) NM.s = 0;
+  const list = G.filter(g => (NM.lv < 0 || (NM.lv === 0 ? !!g.sure : !g.sure)) && nmPlaceOk(g) && gMatch(g, q, NM.by)).sort(gSort(q));
   const nSure = G.filter(g => g.sure).length;
   return `<section class="ov fr">${NODES}
     <div class="bar"><span class="sid g">닉네임 이력</span><span style="margin-left:auto;font-size:12px;color:var(--dim)">최근 ${nf(MOVE_DAYS_UI)}일 · 캐릭터 ${nf(G.length)}명 (확실 ${nf(nSure)} · 유력 ${nf(G.length - nSure)})</span></div>
     ${cgNote(`예전 닉네임 하나당 <b>한 줄</b>로 정리했습니다. 왼쪽이 <b>변경 전 닉네임</b>(그때 월드 · 서버 · 길드), 오른쪽이 <b>지금 그 캐릭터</b>입니다. 이름을 누르면 캐릭터 정보가 열립니다.
       <br><b>확실</b> = 같은 캐릭터로 확정, 확실이 있으면 다른 후보는 숨깁니다. <b>유력</b> = 확정 못 해 후보를 일치도 높은 순으로 보여 줍니다 (2명까지, 나머지는 '더 보기').`)}
-    <div class="ctrls"><input class="q" data-in="nm-q" value="${esc(NM.q)}" placeholder="닉네임 · 길드 이름" style="width:220px">
+    <div class="ctrls"><input class="q nmq" data-in="nm-q" value="${esc(NM.q)}" placeholder="닉네임 · 길드 이름">
       <span class="lbl">찾는 곳</span>${seg('nm-by', NM.by, [['', '전체'], ['old', '변경 전 닉네임'], ['new', '변경 후 · 지금 닉네임'], ['guild', '길드']])}</div>
-    <div class="ctrls"><span class="lbl">월드</span><select data-ch="nm-w"><option value="0">전체</option>${ws.map(w => `<option value="${w}"${NM.w === w ? ' selected' : ''}>${esc(wName(w))}</option>`).join('')}</select>
-      <span class="lbl">판정</span>${seg('nm-lv', String(NM.lv), [['-1', '전체'], ['0', '확실'], ['1', '유력']])}
+    <div class="ctrls nmf"><label class="nmsel"><span class="lbl">월드</span><select data-ch="nm-w"><option value="0">전체 월드</option>${ws.map(w => `<option value="${w}"${NM.w === w ? ' selected' : ''}>${esc(wName(w))}</option>`).join('')}</select></label>
+      <label class="nmsel"><span class="lbl">서버</span><select data-ch="nm-s"${NM.w ? '' : ' disabled title="월드를 먼저 고르세요"'}><option value="0">${NM.w ? '전체 서버' : '월드 먼저'}</option>${ss.map(v => `<option value="${v}"${NM.s === v ? ' selected' : ''}>${serverLabel(v)}</option>`).join('')}</select></label>
+      <span class="lbl nmlv">판정</span>${seg('nm-lv', String(NM.lv), [['-1', '전체'], ['0', '확실'], ['1', '유력']])}
       ${NM.q || NM.by || NM.w || NM.lv >= 0 ? '<button class="btn" data-act="nm-reset">조건 지우기</button>' : ''}</div>
-    <div class="sec">닉네임을 바꾼 캐릭터 <small>${nf(list.length)}명</small></div>
+    <div class="sec">닉네임을 바꾼 캐릭터 <small>${nf(list.length)}명${NM.w ? ` · ${esc(wName(NM.w))}${NM.s ? ' ' + serverLabel(NM.s) : ''}` : ''}</small></div>
     ${list.length ? `<div class="glist">${list.slice(0, NM.more).map(g => gCard(g, q, {open: NMOPEN.has(g.k)})).join('')}</div>${cgMore('nm-more', list.length - NM.more, '명')}`
       : `<div class="empty" style="padding:14px 16px">${q ? `'${esc(q)}' 이(가) 들어간 닉네임 변경 기록이 없습니다` : '기록이 없습니다'}</div>`}
   </section>`;
@@ -4567,7 +4572,7 @@ document.addEventListener('click', async ev => {
     else if(act === 'cg-msort'){ CG.msort = b.dataset.v; CG.mv = 24; saveCG(); await render(); }
     else if(act === 'nm-by'){ NM.by = b.dataset.v; NM.more = 100; saveNM(); await render(); }
     else if(act === 'nm-lv'){ NM.lv = Number(b.dataset.v); NM.more = 100; saveNM(); await render(); }
-    else if(act === 'nm-reset'){ Object.assign(NM, {q: '', by: '', w: 0, lv: -1, more: 100}); saveNM(); await render(); }
+    else if(act === 'nm-reset'){ Object.assign(NM, {q: '', by: '', w: 0, s: 0, lv: -1, more: 100}); saveNM(); await render(); }
     else if(act === 'nm-more'){ NM.more += 200; await render(); }
     else if(act === 'dr-by'){ DR.by = b.dataset.v; DR.more = 60; DR.item = -1; saveDR(); await render(); }
     else if(act === 'dr-g'){ const s = new Set(DR.gs.split(',').filter(Boolean)); s.has(b.dataset.v) ? s.delete(b.dataset.v) : s.add(b.dataset.v); DR.gs = [...s].sort().join(','); DR.more = 60; DR.item = -1; saveDR(); await render(); }
@@ -4688,7 +4693,8 @@ document.addEventListener('change', e => {
   else if(t === 'tr-w'){ TRF.w = Number(e.target.value); TRF.page = 0; saveTRF(); render(); }
   else if(t === 'tr-sort'){ TRF.sort = e.target.value; saveTRF(); render(); }
   else if(t === 'cg-w'){ CG.w = Number(e.target.value); CG.s = 0; CG.page = 0; CG.mv = 24; CG.asm = 24; CG.ldm = 24; CG.gom = 50; saveCG(); render(); }
-  else if(t === 'nm-w'){ NM.w = Number(e.target.value); NM.more = 100; saveNM(); render(); }
+  else if(t === 'nm-w'){ NM.w = Number(e.target.value); NM.s = 0; NM.more = 100; saveNM(); render(); }
+  else if(t === 'nm-s'){ NM.s = Number(e.target.value); NM.more = 100; saveNM(); render(); }
   else if(t === 'dr-sort'){ DR.sort = e.target.value; DR.more = 60; saveDR(); render(); }
   else if(t === 'dr-map'){ DR.map = Number(e.target.value); DR.more = 60; DR.item = -1; saveDR(); render(); }
   else if(t === 'dr-tier'){ DR.tier = Number(e.target.value); DR.more = 60; DR.item = -1; saveDR(); render(); }
