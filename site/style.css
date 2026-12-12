@@ -2171,3 +2171,20 @@ body:not(.wmode) main{padding-bottom:84px}
   .gcard .hn,.gcand li .hn{margin-left:0}
   .gcard .sub{line-height:1.5}
 }
+
+/* v1.9.55 변경 목록: 월드 · 서버 버튼 + 표가 창 안에 들어오게 */
+.cgwsf{padding-top:8px;padding-bottom:8px}
+.cgwsf .seg{flex-wrap:wrap}
+.cgwsf .lbl{min-width:30px}
+@media (min-width:641px){
+  table.rk.chg td,table.rk.chg th{padding:7px 8px}
+  table.rk.chg td.nh{white-space:normal;min-width:180px;max-width:360px;overflow-wrap:anywhere;line-height:1.5}
+  table.rk.chg td .cfb{display:block;width:max-content;margin:4px auto 0}
+  table.rk.chg td.l.hide-s{white-space:normal;max-width:130px;overflow-wrap:anywhere}
+}
+@media (min-width:641px) and (max-width:1180px){ table.rk.chg .hide-s{display:none} }
+@media (max-width:640px){
+  .cgwsf{display:grid;grid-template-columns:1fr;gap:4px}
+  .cgwsf .seg{display:grid;grid-template-columns:repeat(4,1fr)}
+  .cgwsf .seg button{text-align:center;padding:7px 2px}
+}

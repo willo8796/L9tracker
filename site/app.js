@@ -2,7 +2,7 @@
 /* v1.9.46 홈 화면(설치한 앱)으로 열면 보스 타이머 전체 화면부터 — 예전에 위젯(#wg)으로 설치한 앱도 처음 열 때 전체 화면으로 */
 try{ if((matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) && location.hash === '#wg' && !sessionStorage.getItem('l9start')) history.replaceState(null, '', location.pathname + location.search + '#boss'); sessionStorage.setItem('l9start', '1'); }catch(e){}
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.54';
+const VERSION = '1.9.55';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -1536,10 +1536,10 @@ async function pageChg(){
   const dirty = per !== 7 || CG.w || CG.q || CG.kind >= 0 || CG.cf || CG.ld || CG.lcf || CG.mcf || CG.mk >= 0 || CG.ak || CG.gw;
   const head = `<div class="bar"><span class="sid g">변경 이력 · ${esc((CGTABS.find(t => t[0] === CGTAB) || CGTABS[0])[1])}</span><span style="margin-left:auto;font-size:12px;color:var(--dim)">기준일 ${esc(D.meta.date)} · ${critText()}</span></div>
     <div class="ctrls cgcom"><span class="lbl">기간</span>${seg('cg-per', per, [[1, '최근 수집일'], [7, '7일'], [30, '30일'], [999, '전체']])}
-      <span class="lbl">월드</span><select data-ch="cg-w"><option value="0">전체</option>${ws.map(w => `<option value="${esc(w.code)}" ${w.code === CG.w ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>
-      <span class="lbl">서버</span><select data-ch="cg-s" ${CG.w ? '' : 'disabled title="월드를 먼저 고르세요"'}><option value="0">전체</option>${svs.map(v => `<option value="${v}" ${v === CG.s ? 'selected' : ''}>${serverLabel(v)}</option>`).join('')}</select>
       <span class="sp"></span><input class="q" data-in="cg-q" value="${esc(CG.q)}" placeholder="닉네임(이전 닉네임 포함) · 길드 찾기">
-      ${dirty ? '<button class="btn" data-act="cg-reset" title="모든 소메뉴의 필터를 처음 상태로">필터 초기화</button>' : ''}</div>`;
+      ${dirty ? '<button class="btn" data-act="cg-reset" title="모든 소메뉴의 필터를 처음 상태로">필터 초기화</button>' : ''}</div>
+    <div class="ctrls cgwsf"><span class="lbl">월드</span>${seg('cg-wb', CG.w, [[0, '전체'], ...ws.map(w => [w.code, w.name])])}</div>
+    ${CG.w ? `<div class="ctrls cgwsf"><span class="lbl">서버</span>${seg('cg-sb', CG.s, [[0, '전체'], ...svs.map(v => [v, pad2(v)])])}</div>` : ''}`;
   let body = '';
   if(CGTAB === 'moved') body = movedTab(mv, ch);
   else if(CGTAB === 'ld') body = ldTab(L, perLbl, ch);
@@ -4553,6 +4553,7 @@ document.addEventListener('click', async ev => {
     else if(act === 'rk-by'){ RK.by = b.dataset.v; RK.page = 0; lsSet('l9rank', JSON.stringify({by: RK.by})); render(); }
     else if(act === 'top-tab'){ TOPTAB = b.dataset.v; lsSet('l9toptab', TOPTAB); await render(); }
     else if(act === 'my-reset'){ ST.cur = null; ST.recent = []; saveSession(); await render(); window.scrollTo({top: 0}); toast('캐릭터 화면을 초기화했습니다 (추적 · 메모는 그대로)'); }
+    else if(act === 'cg-wb' || act === 'cg-sb'){ const v = Number(b.dataset.v); if(act === 'cg-wb'){ CG.w = v; CG.s = 0; } else CG.s = v; CG.page = 0; CG.mv = 24; CG.asm = 24; CG.ldm = 24; CG.gom = 50; saveCG(); await render(); }
     else if(act === 'cg-per'){ CG.per = Number(b.dataset.v); CG.page = 0; CG.mv = 24; CG.asm = 24; CG.ldm = 24; CG.gom = 50; saveCG(); await render(); }
     else if(act === 'cg-sorth'){ if(CG.sort === b.dataset.v) CG.dir = -(CG.dir || -1); else { CG.sort = b.dataset.v; CG.dir = CGDIR0[CG.sort] || -1; } CG.page = 0; saveCG(); await render(); }
     else if(act === 'cg-dir'){ CG.dir = -(CG.dir || -1); CG.page = 0; saveCG(); await render(); }
