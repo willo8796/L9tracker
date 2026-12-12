@@ -2,7 +2,7 @@
 /* v1.9.46 홈 화면(설치한 앱)으로 열면 보스 타이머 전체 화면부터 — 예전에 위젯(#wg)으로 설치한 앱도 처음 열 때 전체 화면으로 */
 try{ if((matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) && location.hash === '#wg' && !sessionStorage.getItem('l9start')) history.replaceState(null, '', location.pathname + location.search + '#boss'); sessionStorage.setItem('l9start', '1'); }catch(e){}
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.52';
+const VERSION = '1.9.53';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -3712,7 +3712,10 @@ function wgBgmLabel(){ return BG.apiFailed ? '♪ 연결 안 됨' : BG.playing ?
 // [등록] = 처치 시각 · 젠 시각 등록 창: 지금 타이머를 정한 마지막 기록을 고침 (리젠 두 번 넘게 지난 오래된 기록이면 새 기록을 시각 지정해 추가)
 function btEditOpen(id){
   const r = btRows(Date.now()).find(x => x.b.id === id), rec = r?.any;
-  const fresh = rec && (r.b.type !== 'time' || !r.resp || Date.now() - rec.t < 2 * r.resp * 60e3) && !btRO(rec.t);
+  // v1.9.53 요일보스는 '이번 등장'의 기록만 고침(지난주 기록을 열던 것 — 링고르), 잠긴(저장된) 기록은 열지 않고 새 기록으로
+  const now = Date.now(), lastStart = r?.st?.last?.start ?? (r?.st?.state === 'present' ? r.st.at : null);
+  const cur = !rec ? false : r.b.type === 'week' ? (lastStart != null && rec.t >= lastStart - 30 * 60e3) : r.b.type === 'chain' ? now - rec.t < 24 * 3600e3 : (!r.resp || now - rec.t < 2 * r.resp * 60e3);
+  const fresh = cur && !btRO(rec.t) && !btCutGet(rec.k)?.lk;
   if(fresh) btOpenCut(id, rec.k); else btOpenCut(id);
 }
 // v1.9.34 상단 [위젯]: 작은 창으로 열기 · 앱(바탕화면/작업표시줄/홈 화면)으로 추가
