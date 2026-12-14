@@ -2,7 +2,7 @@
 /* v1.9.46 홈 화면(설치한 앱)으로 열면 보스 타이머 전체 화면부터 — 예전에 위젯(#wg)으로 설치한 앱도 처음 열 때 전체 화면으로 */
 try{ if((matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) && location.hash === '#wg' && !sessionStorage.getItem('l9start')) history.replaceState(null, '', location.pathname + location.search + '#boss'); sessionStorage.setItem('l9start', '1'); }catch(e){}
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.56';
+const VERSION = '1.9.57';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -3644,14 +3644,14 @@ let BT_RC = 0;
 function btReconnect(){
   if(Date.now() - BT_RC < 3000) return; BT_RC = Date.now();
   toast('길드 공유 서버에 다시 연결하는 중…');
-  btConnect();
+  if(!BSTORE.kick()) btConnect();   // v1.9.57 지금 연결을 바로 다시 붙임(실패 표시 지움 + https 보조 읽기), 연결이 없으면 새로
   setTimeout(() => { const s = BSTORE.status; toast(s.state === 'online' ? '연결됐습니다 — 기록을 다시 맞췄습니다' : '아직 연결되지 않았습니다 — 와이파이/데이터를 확인하고 다시 누르거나 앱을 껐다 켜 주세요'); }, 12000);
 }
 function btSyncLabel(){
   const s = BSTORE.status;
   if(s.mode === 'local') return '이 기기에만 저장';
   const nm = s.mode === 'mock' ? '시험용 가짜 서버' : 'Firebase';
-  return s.state === 'online' ? `${nm} 공유 중 · 길드 코드 ${BCFG.code}` : s.state === 'connecting' ? `${nm} 연결 중` : `${nm} 오프라인${s.msg ? ' — ' + s.msg : ''} (기록은 이 기기에 저장됨)`;
+  return s.state === 'online' ? `${nm} 공유 중${s.msg ? ' (' + s.msg + ')' : ''} · 길드 코드 ${BCFG.code}` : s.state === 'connecting' ? `${nm} 연결 중` : `${nm} 오프라인${s.msg ? ' — ' + s.msg : ''} (기록은 이 기기에 저장됨)`;
 }
 function btSetTab(){
   const adm = btAdmin(), dis = adm ? '' : ' disabled', s = BSTORE.status, hasPin = !!btPin();
