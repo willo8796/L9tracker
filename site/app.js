@@ -2,7 +2,7 @@
 /* v1.9.46 홈 화면(설치한 앱)으로 열면 보스 타이머 전체 화면부터 — 예전에 위젯(#wg)으로 설치한 앱도 처음 열 때 전체 화면으로 */
 try{ if((matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) && location.hash === '#wg' && !sessionStorage.getItem('l9start')) history.replaceState(null, '', location.pathname + location.search + '#boss'); sessionStorage.setItem('l9start', '1'); }catch(e){}
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.57';
+const VERSION = '1.9.58';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -2519,14 +2519,65 @@ async function btGuildFix(){
     if(BCFG.sync !== 'firebase' || BCFG.code !== j.code || BCFG.fb !== fb){ BCFG.sync = 'firebase'; BCFG.code = j.code; BCFG.fb = fb; BS.saveCfg(BCFG); if(BSTORE) btConnect(); }
   }catch(e){}
 }
+/* ---------- v1.9.58 접속 기록 · 차단 (운영진만 보는 [접속 기록] 탭)
+   사이트를 열면 · 보스 타이머가 길드 공유에 붙으면 · 기록(컷 · 수정 · 삭제 …)을 하면 알림 서버 /hit 로 알림 → 서버가 IP 를 붙여 Firebase sec/<길드>/log 에.
+   차단: 운영진이 IP · 기기를 막으면 /hit 이 blocked 를 돌려줘 이 화면을 막음. 기기 차단은 그 기기의 길드 계정(uid)도 막아 Firebase 보안 규칙이 읽기 · 쓰기를 거부. */
+const L9DEV = (() => { try{ let v = localStorage.getItem('l9dev'); if(!v || !/^[A-Za-z0-9_-]{8,40}$/.test(v)){ v = Array.from(crypto.getRandomValues(new Uint8Array(12)), x => 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]).join(''); localStorage.setItem('l9dev', v); } return v; }catch(e){ return ''; } })();
+let L9BLK = (() => { try{ return localStorage.getItem('l9blk') === '1'; }catch(e){ return false; } })();
+function l9BlockScreen(){
+  if(document.body && document.body.dataset.l9blk) return;
+  try{ BSTORE && BSTORE.disconnect && BSTORE.disconnect(); }catch(e){}
+  try{ document.body.dataset.l9blk = '1'; }catch(e){}
+  document.title = '접근할 수 없습니다';
+  document.body.innerHTML = '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b0f14;color:#9fb3c8;font:15px/1.6 sans-serif;text-align:center;padding:24px"><div><div style="font-size:20px;color:#e6edf3;margin-bottom:8px">접근할 수 없습니다</div>이 기기에서는 사이트를 이용할 수 없습니다.</div></div>';
+}
+async function l9Hit(ev, extra){
+  if(!L9DEV || (location.protocol !== 'https:' && location.hostname !== 'localhost')) return null;
+  try{
+    const uid = BSTORE && BSTORE.uid ? BSTORE.uid() : '';
+    const r = await fetch(PUSH_URL + '/hit', {method: 'POST', keepalive: true, headers: {'Content-Type': 'text/plain'}, body: JSON.stringify(Object.assign({ev, dev: L9DEV, uid, pg: (location.hash || '#').slice(1, 20)}, extra || {}))});
+    const j = await r.json(); if(!j || typeof j.blocked !== 'boolean') return null;
+    if(typeof j.ik === 'string') L9ACT.ik = j.ik;   // 내 IP 키 (운영진이 자기 IP 를 막지 못하게)
+    if(j.blocked){ if(!L9BLK){ L9BLK = true; try{ localStorage.setItem('l9blk', '1'); }catch(e){} } l9BlockScreen(); }
+    else if(L9BLK){ L9BLK = false; try{ localStorage.removeItem('l9blk'); }catch(e){} location.reload(); }
+    return j;
+  }catch(e){ return null; }
+}
+function l9Boot(){
+  if(L9BLK) l9BlockScreen();
+  let last = 0; try{ last = Number(localStorage.getItem('l9open')) || 0; }catch(e){}
+  const open = Date.now() - last > 30 * 60e3;   // 같은 기기는 30분에 한 번만 '열기' 기록(차단 확인은 매번)
+  if(open) try{ localStorage.setItem('l9open', String(Date.now())); }catch(e){}
+  l9Hit(open ? 'open' : 'chk');
+  setInterval(() => { if(document.visibilityState === 'visible') l9Hit('chk'); }, 3 * 60e3);
+}
+// 기록한 일: 모아서 8초 뒤 한 번에
+const L9ACT = {q: [], t: null, boss: false, ik: ''};
+function l9ActDesc(sec, key, rec, del){
+  if(sec === 'cuts'){ const c = del ? bd().cuts[key] : rec, m = /^(\d+)_(\d+)$/.exec(key), b = BTD.by && BTD.by.get(Number(c && c.b || m && m[1])), t = Number(c && c.t || m && m[2]);
+    return `${b ? b.name : '보스'} ${t ? BX.mdStr(t) + ' ' + BX.hmStr(t) : ''}${del ? ' 삭제' : c && c.kind === 'miss' ? ' 놓침' : c && c.kind === 'unk' ? ' 미확인' : ''}`.trim(); }
+  return ({members: '길드원', sales: '판매', seolja: '썰자', locks: '잠금', settings: '설정', shots: '증빙 사진'}[sec] || sec) + (del ? ' 삭제' : '');
+}
+function l9Act(sec, key, rec, del){
+  if(!btShared()) return;
+  L9ACT.q.push({s: sec, k: key, d: del ? 1 : 0, x: l9ActDesc(sec, key, rec, del).slice(0, 60)});
+  if(L9ACT.q.length > 40) L9ACT.q = L9ACT.q.slice(-40);
+  clearTimeout(L9ACT.t); L9ACT.t = setTimeout(l9ActFlush, 8000);
+}
+function l9ActFlush(){ clearTimeout(L9ACT.t); while(L9ACT.q.length){ const acts = L9ACT.q.splice(0, 25); l9Hit('act', {acts}); } }
+window.addEventListener('pagehide', l9ActFlush);
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') l9ActFlush(); });
 function btStoreInit(){
   if(BSTORE) return BSTORE;
   BSTORE = BS.createStore({key: btMock() ? 'l9boss.v1.m.' + btDev() : 'l9boss.v1'});
+  { const set0 = BSTORE.set.bind(BSTORE), del0 = BSTORE.del.bind(BSTORE);   // v1.9.58 기록한 일 → 접속 기록
+    BSTORE.set = (sec, key, f) => { const ok = set0(sec, key, f); if(ok) l9Act(sec, key, f, false); return ok; };
+    BSTORE.del = (sec, key) => { const ok = del0(sec, key); if(ok) l9Act(sec, key, null, true); return ok; }; }
   let t = null;
   let errAt = 0;
   // v1.9.52 다른 사람 기록이 들어왔는데 그 순간 입력 중이면 안 그리고 끝나던 것 → 한가해질 때까지 기다렸다 그림 (위젯도)
   const redraw = () => { if(route() !== 'boss' && route() !== 'wg') return; if(btBusy()){ t = setTimeout(redraw, 700); return; } render(); };
-  BSTORE.subscribe(() => { const st = BSTORE.status; if(st.errAt && st.errAt !== errAt){ errAt = st.errAt; toast(st.err); } clearTimeout(t); t = setTimeout(redraw, 60); });
+  BSTORE.subscribe(() => { const st = BSTORE.status; if(st.state === 'online' && !L9ACT.boss && BSTORE.uid()){ L9ACT.boss = true; l9Hit('boss'); } if(st.errAt && st.errAt !== errAt){ errAt = st.errAt; toast(st.err); } clearTimeout(t); t = setTimeout(redraw, 60); });
   btConnect();
   return BSTORE;
 }
@@ -3228,6 +3279,88 @@ function btTimerDay(now){
 }
 
 /* ---------- 증빙 사진 탭 (v1.9.8): 기간 안 처치마다 사진 보기 · 올리기 */
+/* ---------- v1.9.58 [접속 기록] 탭 (길드 공유 + 운영진 로그인일 때만 보임) */
+function btLogOk(){ return btShared() && btAdmin(); }
+function btTabs(){ return btLogOk() ? [...BTAB, ['log', '접속 기록']] : BTAB; }
+const BTLOG = {rows: null, blk: null, n: 300, f: 'all', q: '', busy: false, err: '', at: 0, pg: 0};
+function l9Ua(ua){
+  ua = String(ua || '');
+  const am = /Android[^;)]*;\s*(?:[a-z]{2}[-_][A-Za-z]{2};\s*)?([^;)]+?)(?:\s+Build\/|\))/.exec(ua), model = am && am[1] && am[1] !== 'K' ? ' ' + am[1].slice(0, 18) : '';
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' + model : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+  const br = /KAKAOTALK/i.test(ua) ? '카카오톡' : /NAVER\(inapp/i.test(ua) ? '네이버앱' : /Whale/.test(ua) ? '웨일' : /SamsungBrowser/.test(ua) ? '삼성 인터넷' : /Edg\//.test(ua) ? '엣지' : /Discord/i.test(ua) ? '디스코드' : /CriOS|Chrome\//.test(ua) ? '크롬' : /Firefox|FxiOS/.test(ua) ? '파이어폭스' : /Safari/.test(ua) ? '사파리' : /bot|crawl|spider|curl|python|axios|node/i.test(ua) ? '자동 프로그램' : '';
+  return [os, br].filter(Boolean).join(' · ') || (ua ? ua.slice(0, 40) : '알 수 없음');
+}
+const l9Short = v => String(v || '').slice(0, 6);
+async function btLogLoad(force){
+  if(BTLOG.busy || (!force && BTLOG.rows && Date.now() - BTLOG.at < 60e3)) return;
+  BTLOG.busy = true; BTLOG.err = '';
+  try{
+    const [raw, blk] = await Promise.all([BSTORE.sec('secLog', BTLOG.n), BSTORE.sec('secBlk')]);
+    BTLOG.rows = Object.entries(raw).map(([id, r]) => { let acts = []; try{ acts = r.acts ? JSON.parse(r.acts) : []; }catch(e){} return Object.assign({id}, r, {acts: Array.isArray(acts) ? acts : []}); }).sort((a, b) => b.t - a.t);
+    BTLOG.blk = {u: blk.u || {}, ip: blk.ip || {}, d: blk.d || {}}; BTLOG.at = Date.now();
+    // 60일 지난 기록은 운영진이 열 때 지움
+    BSTORE.sec('secOld', Date.now() - 60 * 864e5).then(o => { const ids = Object.keys(o || {}); if(ids.length) return BSTORE.sec('secDel', ids); }).catch(() => {});
+  }catch(e){ BTLOG.err = /permission/i.test(e && (e.code || e.message) || '') ? '읽기 권한이 없습니다 — 운영진 로그인이 풀렸는지 확인하세요' : '불러오지 못했습니다 — 길드 공유에 연결된 뒤 [새로 고침] (' + (e && (e.code || e.message) || '') + ')'; }
+  finally{ BTLOG.busy = false; setTimeout(() => { if(route() === 'boss' && BTS.tab === 'log') render(); }, 30); }
+}
+function btLogBlocked(r){ const B = BTLOG.blk || {}; return !!((r.ik && B.ip && B.ip[r.ik]) || (r.dev && B.d && B.d[r.dev]) || (r.uid && B.u && B.u[r.uid])); }
+function btLogTab(){
+  if(!btLogOk()) return `<div class="empty" style="padding:24px">운영진만 볼 수 있습니다.</div>`;
+  if(!BTLOG.rows && !BTLOG.err){ btLogLoad(); return `<div class="empty" style="padding:24px">접속 기록을 불러오는 중…</div>`; }
+  if(BTLOG.err && !BTLOG.rows) return `<div class="empty" style="padding:24px">${esc(BTLOG.err)} <button class="btn" data-act="bt-logre">다시</button></div>`;
+  const B = BTLOG.blk || {u: {}, ip: {}, d: {}}, q = BTLOG.q.trim().toLowerCase();
+  let rows = BTLOG.rows || [];
+  if(BTLOG.f === 'act') rows = rows.filter(r => r.acts && r.acts.length);
+  else if(BTLOG.f === 'cut') rows = rows.filter(r => r.acts && r.acts.some(a => a.s === 'cuts'));
+  else if(BTLOG.f === 'blk') rows = rows.filter(r => r.bl || btLogBlocked(r));
+  if(q) rows = rows.filter(r => [r.ip, r.cc, r.ct, r.as, l9Ua(r.ua), r.dev, r.uid, ...(r.acts || []).map(a => a.x)].some(v => String(v || '').toLowerCase().includes(q)));
+  const PER = 50, pages = Math.max(1, Math.ceil(rows.length / PER)); BTLOG.pg = Math.min(BTLOG.pg, pages - 1);
+  const view = rows.slice(BTLOG.pg * PER, BTLOG.pg * PER + PER);
+  const evl = {open: '사이트 열기', boss: '보스 타이머 접속', act: '기록', blk: '차단된 접속'};
+  const row = r => {
+    const ib = r.ik && B.ip[r.ik], db = (r.dev && B.d[r.dev]) || (r.uid && B.u[r.uid]);
+    const acts = (r.acts || []).map(a => `<span class="lgact${a.s === 'cuts' ? ' cut' : ''}">${esc(a.x || a.s)}</span>`).join('');
+    return `<div class="lgr${r.bl || ib || db ? ' bl' : ''}">
+      <div class="lgt"><b>${BX.mdStr(r.t)} ${BX.hmStr(r.t)}</b><small>${esc(evl[r.ev] || r.ev || '')}</small></div>
+      <div class="lgip"><b class="mono">${esc(r.ip)}</b><small>${esc([r.cc, r.ct, r.as].filter(Boolean).join(' · '))}</small></div>
+      <div class="lgdv"><b>${esc(l9Ua(r.ua))}</b><small class="mono" title="기기 ${esc(r.dev)} · 계정 ${esc(r.uid)}">기기 ${esc(l9Short(r.dev))}${r.uid ? ' · 계정 ' + esc(l9Short(r.uid)) : ''}</small></div>
+      <div class="lgac">${acts || '<span class="sub">—</span>'}</div>
+      <div class="lgbt">${r.ik ? `<button class="btn${ib ? ' on' : ''}" data-act="bt-logblk" data-t="ip" data-k="${esc(r.ik)}" data-ip="${esc(r.ip)}">${ib ? 'IP 차단 해제' : 'IP 차단'}</button>` : ''}${r.dev ? `<button class="btn${db ? ' on' : ''}" data-act="bt-logblk" data-t="d" data-k="${esc(r.dev)}" data-u="${esc(r.uid || '')}">${db ? '기기 차단 해제' : '기기 차단'}</button>` : ''}</div></div>`;
+  };
+  const bl = [...Object.entries(B.ip).map(([k, v]) => ['ip', k, v]), ...Object.entries(B.d).map(([k, v]) => ['d', k, v]), ...Object.entries(B.u).filter(([k]) => !Object.values(B.d).some(v => v && v.note && v.note.includes(k))).map(([k, v]) => ['u', k, v])];
+  const blHtml = bl.length ? bl.sort((a, b) => (b[2].at || 0) - (a[2].at || 0)).map(([t, k, v]) => `<div class="lgbl"><span class="btchip">${t === 'ip' ? 'IP' : t === 'd' ? '기기' : '계정'}</span><b class="mono">${esc(t === 'ip' ? (v.note || k).split(' · ')[0] : l9Short(k))}</b><small>${v.at ? BX.mdStr(v.at) + ' ' + BX.hmStr(v.at) : ''}${v.note ? ' · ' + esc(v.note) : ''}</small><button class="btn" data-act="bt-logunb" data-t="${t}" data-k="${esc(k)}">해제</button></div>`).join('') : '<div class="sub">차단한 IP · 기기가 없습니다.</div>';
+  return `<div class="lgwrap">
+    <div class="ctrls lgf">${seg('bt-logf', BTLOG.f, [['all', '전체'], ['act', '기록한 것만'], ['cut', '컷만'], ['blk', '차단']])}
+      <input class="q" type="search" data-in="bt-logq" value="${esc(BTLOG.q)}" placeholder="IP · 보스 · 기기 · 지역 검색">
+      ${seg('bt-logn', String(BTLOG.n), [['300', '최근 300'], ['1000', '1000'], ['3000', '3000']])}
+      <button class="btn" data-act="bt-logre">${BTLOG.busy ? '불러오는 중…' : '새로 고침'}</button></div>
+    ${BTLOG.err ? `<div class="hint2" style="color:var(--amb)">${esc(BTLOG.err)}</div>` : ''}
+    <details class="lgbls"${bl.length ? ' open' : ''}><summary>차단 목록 <small>${bl.length}건</small></summary>${blHtml}</details>
+    <div class="sec">접속 기록 <small>${nf(rows.length)}건${BTLOG.at ? ' · ' + BX.hmStr(BTLOG.at) + ' 기준' : ''} · 60일 보관</small></div>
+    <div class="lglist">${view.length ? view.map(row).join('') : '<div class="empty" style="padding:18px">기록이 없습니다</div>'}</div>
+    ${pages > 1 ? `<div class="ctrls lgpg"><button class="btn" data-act="bt-logpg" data-v="${BTLOG.pg - 1}"${BTLOG.pg ? '' : ' disabled'}>‹ 이전</button><span class="sub">${BTLOG.pg + 1} / ${pages}</span><button class="btn" data-act="bt-logpg" data-v="${BTLOG.pg + 1}"${BTLOG.pg < pages - 1 ? '' : ' disabled'}>다음 ›</button></div>` : ''}
+  </div>`;
+}
+async function btLogBlock(t, k, on, b){
+  const B = BTLOG.blk || {u: {}, ip: {}, d: {}}, noteOf = (tt, kk) => (B[tt] && B[tt][kk] && B[tt][kk].note) || '';
+  if(on){   // 운영진 자신을 막으면 되돌릴 화면에 들어올 수 없음 → 막음
+    const me = BSTORE.uid();
+    if(t === 'ip' && L9ACT.ik && k === L9ACT.ik){ toast('지금 이 기기의 IP 입니다 — 자기 자신은 차단할 수 없습니다'); return; }
+    if(t === 'd' && (k === L9DEV || (b && b.dataset.u && b.dataset.u === me))){ toast('지금 이 기기(운영진 계정)입니다 — 자기 자신은 차단할 수 없습니다'); return; }
+  }
+  try{
+    if(!on && t === 'd'){ const m = /계정 ([A-Za-z0-9_-]+)/.exec(noteOf('d', k)); await BSTORE.sec('secBlkSet', 'd', k, false); if(m) await BSTORE.sec('secBlkSet', 'u', m[1], false); }
+    else if(!on && t === 'u'){ const m = /기기 ([A-Za-z0-9_-]+)/.exec(noteOf('u', k)); await BSTORE.sec('secBlkSet', 'u', k, false); if(m) await BSTORE.sec('secBlkSet', 'd', m[1], false); }
+    else if(t === 'd'){
+      const uid = b && b.dataset.u || '';
+      await BSTORE.sec('secBlkSet', 'd', k, on, uid ? '계정 ' + uid : '');
+      if(uid) await BSTORE.sec('secBlkSet', 'u', uid, on, '기기 ' + k);
+    }else if(t === 'ip') await BSTORE.sec('secBlkSet', 'ip', k, on, (b && b.dataset.ip || k));
+    else await BSTORE.sec('secBlkSet', t, k, on, '');
+    toast(on ? '차단했습니다 — 그 기기는 다음 확인 때(사이트를 열 때 · 열려 있으면 몇 분 안에) 막힙니다' : '차단을 풀었습니다 — 그 기기는 다음 확인 때 다시 열립니다');
+  }catch(e){ toast('실패 — ' + (e && (e.code || e.message) || '')); }
+  BTLOG.at = 0; await btLogLoad(true);
+}
 function btShotTab(){
   const p = btPeriod(), cuts = btPeriodCuts(p, 'all'), cnt = btShotCount(), now = Date.now();
   const withN = cuts.filter(c => cnt.get(c.k)).length, tot = cuts.reduce((a, c) => a + (cnt.get(c.k) || 0), 0);
@@ -3372,6 +3505,7 @@ function btTick(){
     }
   }
   const nx = pool.filter(r => (r.st.state === 'wait' || r.st.state === 'soon') && isFinite(r.st.at)).sort((a, b) => a.st.at - b.st.at)[0];
+  if(L9BLK) return;
   document.title = nx && (BCFG.notify || route() === 'boss' || route() === 'wg') ? `${BX.fmtDur(nx.st.at - now).replace(/^(\d+일 )?/, '$1')} ${nx.b.name} · ${BT_TITLE}` : BT_TITLE;
 }
 async function btBoot(){ await btLoad(); if(BTD.err) return; btStoreInit(); if(!BTI) BTI = setInterval(btTick, 1000); }
@@ -3772,11 +3906,12 @@ async function pageBoss(){
   btStoreInit(); if(!BTI) BTI = setInterval(btTick, 1000);
   if(BTS.open && BTS.tab === 'timer') await loadDrops();
   const now = Date.now();
-  const body = BTS.tab === 'part' ? btPartTab() : BTS.tab === 'shot' ? btShotTab() : BTS.tab === 'dia' ? btDiaTab() : BTS.tab === 'set' ? btSetTab() : btTimer(now);
+  if(BTS.tab === 'log' && !btLogOk()) BTS.tab = 'timer';
+  const body = BTS.tab === 'part' ? btPartTab() : BTS.tab === 'shot' ? btShotTab() : BTS.tab === 'dia' ? btDiaTab() : BTS.tab === 'set' ? btSetTab() : BTS.tab === 'log' ? btLogTab() : btTimer(now);
   setTimeout(() => { if(BTS.tab === 'timer'){ btQPreview(); btQGPreview(); if(BTS.open) btFillLoot(); } btShotHydrate(); }, 0);
   return `<section class="ov fr btpg">${NODES}
     <div class="bar"><span class="sid g">보스 타이머</span><span style="margin-left:auto;font-size:12px;color:var(--dim)">${esc(btSyncLabel())} · 보스 ${nf(BTD.boss.length)}종${BTD.date ? ' · 데이터 ' + esc(BTD.date) : ''}</span>${btReconnBtn()}</div>
-    <div class="ctrls drtab">${seg('bt-tab', BTS.tab, BTAB)}</div>${body}</section>`;
+    <div class="ctrls drtab">${seg('bt-tab', BTS.tab, btTabs())}</div>${body}</section>`;
 }
 
 /* ---------- 눌렀을 때 · 바꿨을 때 */
@@ -3796,7 +3931,15 @@ async function btAct(act, b){
   const redo = async () => { await render(); };
   if(BT_ADM_ACTS.has(act) && !need()) return;
   switch(act){
-    case 'bt-tab': BTS.tab = v; saveBTS(); await redo(); break;
+    case 'bt-tab': BTS.tab = v; saveBTS(); await redo(); if(v === 'log') btLogLoad(); break;
+    case 'bt-logf': BTLOG.f = v; BTLOG.pg = 0; await redo(); break;
+    case 'bt-logn': BTLOG.n = Number(v) || 300; BTLOG.pg = 0; if(BTLOG.busy) setTimeout(() => btLogLoad(true), 1500); else await btLogLoad(true); break;
+    case 'bt-logre': await btLogLoad(true); break;
+    case 'bt-logpg': BTLOG.pg = Math.max(0, Number(v) || 0); await redo(); document.querySelector('.lgwrap')?.scrollIntoView({block: 'start'}); break;
+    case 'bt-logblk': { if(!btLogOk()) break; const t = b.dataset.t, k = b.dataset.k, on = !b.classList.contains('on');
+      if(on && !confirm(t === 'ip' ? `IP ${b.dataset.ip} 를 차단할까요?\n\n이 IP 로 접속하는 모든 기기에서 사이트가 막힙니다(같은 와이파이 · 같은 통신망의 다른 사람도 막힐 수 있음).` : `이 기기(${l9Short(k)})를 차단할까요?\n\n그 기기의 사이트 화면과 길드 기록 읽기 · 쓰기가 막힙니다.`)) break;
+      await btLogBlock(t, k, on, b); break; }
+    case 'bt-logunb': if(!btLogOk()) break; await btLogBlock(b.dataset.t, b.dataset.k, false, null); break;
     case 'bt-gotoadm': BTS.tab = 'set'; (BTS.sec ||= {}).pin = true; saveBTS(); await redo(); document.querySelector('.btsec[data-k="pin"]')?.scrollIntoView({block: 'center'}); $('#btApw')?.focus(); $('#btPinIn')?.focus(); break;
     case 'bt-alogin': { const pw = $('#btApw').value; if(!pw){ toast('비밀번호를 입력하세요'); break; } b.disabled = true; try{ await BSTORE.adminLogin(pw); toast('운영진으로 로그인했습니다'); }catch(e){ toast(e.message); } b.disabled = false; await redo(); break; }
     case 'bt-alogout': try{ await BSTORE.adminLogout(); toast('로그아웃했습니다 — 길드원 모드'); }catch(e){ toast(e.message); } await redo(); break;
@@ -4181,6 +4324,7 @@ async function pageNames(){
 
 const MOVE_DAYS_UI = 60;
 async function render(){
+  if(L9BLK){ l9BlockScreen(); return; }   // v1.9.58 차단된 기기
   if(RENDERING){ RENDERING.again = true; return RENDERING.p; }
   const st = {again: false};
   st.p = (async () => {
@@ -4736,6 +4880,7 @@ document.addEventListener('input', e => {
   if(e.target.id === 'gcmText') GCD[e.target.dataset.gk] = e.target.value;
   if(e.target.dataset?.in === 'nm-q'){ NM.q = e.target.value; NM.more = 100; saveNM(); clearTimeout(QT); QT = setTimeout(render, 250); }
   if(e.target.dataset?.in === 'dr-q'){ DR.q = e.target.value; DR.more = 60; DR.item = -1; DR.abi = -1; saveDR(); clearTimeout(QT); QT = setTimeout(render, 250); }
+  if(e.target.dataset?.in === 'bt-logq'){ BTLOG.q = e.target.value; BTLOG.pg = 0; clearTimeout(QT); QT = setTimeout(render, 250); }
   if(e.target.dataset?.in === 'bt-q'){ BTS.q = e.target.value; saveBTS(); clearTimeout(QT); QT = setTimeout(render, 250); }
   if(e.target.dataset?.in === 'bt-comma'){ const el = e.target, raw = el.value.replace(/[^\d]/g, '').slice(0, 13), at = el.value.length - el.selectionStart; el.value = raw ? Number(raw).toLocaleString('ko-KR') : ''; const pos = Math.max(0, el.value.length - at); el.setSelectionRange(pos, pos); }
   if(e.target.dataset?.in === 'bt-slq') btSlSuggest(e.target.value);
@@ -4903,6 +5048,7 @@ window.addEventListener('pageshow', e => { if(e.persisted && SEAL.on && !sealSto
     await loadQuick();
   }
   if(BCFG.notify) btBoot();
+  l9Boot();
   await loadMeta(); D.ready = true;
   await render();
   if(D.local && (ST.tracked.length || ST.cur)){

@@ -130,6 +130,8 @@ function createStore(opt){
       }catch(e){ if(backend === be){ api.setStatus('offline', (e && e.message) || String(e)); } }
     },
     kick(){ return !!(backend && backend.kick && backend.kick()); },
+    uid(){ return backend && backend.uid ? backend.uid() : ''; },
+    sec(op, ...a){ if(!backend || !backend[op]) return Promise.reject(new Error('길드 공유(Firebase)에서만 됩니다')); return backend[op](...a); },
     disconnect(){ if(backend){ try{ backend.stop(); }catch(e){} backend = null; } status.mode = 'local'; status.state = 'local'; status.msg = ''; status.admin = false; },
     async adminLogin(pw){ if(!backend || !backend.adminLogin) throw new Error('길드 공유(Firebase)에 연결된 뒤 로그인할 수 있습니다'); await backend.adminLogin(pw); },
     async adminLogout(){ if(backend && backend.adminLogout) await backend.adminLogout(); },
@@ -399,6 +401,13 @@ function makeFirebase(config, code){
     log(text){ if(api && db && !conn){ restReq('POST', `${root}/log`, {t: Date.now(), x: String(text).slice(0, 80)}).catch(() => {}); return; }
       if(api && db) api.set(api.push(api.ref(db, `${root}/log`)), {t: Date.now(), x: String(text).slice(0, 80)}).catch(() => {}); },
     // v1.9.57 [다시 연결] 버튼 — 같은 연결로 즉시 다시 붙이기 + REST 로 바로 읽기
+    // v1.9.58 접속 기록 · 차단 (운영진만 — 보안 규칙이 sec/<길드> 읽기 · 차단 쓰기를 운영진에게만 허용)
+    uid(){ return auth && auth.currentUser ? auth.currentUser.uid : ''; },
+    async secLog(n){ if(!api || !db) throw new Error('아직 연결되지 않았습니다'); const s = await api.get(api.query(api.ref(db, `sec/${code}/log`), api.orderByKey(), api.limitToLast(n))); return s.val() || {}; },
+    async secOld(before){ if(!api || !db) return {}; const s = await api.get(api.query(api.ref(db, `sec/${code}/log`), api.orderByChild('t'), api.endAt(before), api.limitToFirst(300))); return s.val() || {}; },
+    async secDel(ids){ if(!api || !db) return; const u = {}; for(const id of ids) if(/^[A-Za-z0-9_-]{1,64}$/.test(id)) u[`sec/${code}/log/${id}`] = null; if(Object.keys(u).length) await api.update(api.ref(db), u); },
+    async secBlk(){ if(!api || !db) throw new Error('아직 연결되지 않았습니다'); const s = await api.get(api.ref(db, `sec/${code}/blk`)); return s.val() || {}; },
+    async secBlkSet(t, k, on, note){ if(!api || !db) throw new Error('아직 연결되지 않았습니다'); if(!/^(u|ip|d)$/.test(t) || !/^[A-Za-z0-9_-]{1,64}$/.test(k)) throw new Error('형식'); const r = api.ref(db, `sec/${code}/blk/${t}/${k}`); if(on) await api.set(r, {at: Date.now(), note: String(note || '').slice(0, 80)}); else await api.remove(r); },
     kick(){ if(this._kick){ this._kick(); return true; } if(this._wake){ this._wake(); return true; } return false; },   // 아직 처음 붙기 전이면 대기를 깨워 바로 다시 시도
     stop(){ dead = true; if(this._wake) this._wake(); for(const f of offs) try{ f(); }catch(e){} offs = []; const d = db, a = app, D = api; api = null; db = null;
       try{ if(d && D) D.goOffline(d); }catch(e){}                 // v1.9.57 예전엔 끊어도 이전 연결이 살아 남아 연결 수만 늘었음

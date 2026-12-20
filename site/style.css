@@ -2195,3 +2195,31 @@ body:not(.wmode) main{padding-bottom:84px}
 .btreconn:hover{background:rgba(255,190,80,.12)}
 @keyframes btrcp{50%{box-shadow:0 0 10px rgba(255,190,80,.45)}}
 @media (max-width:640px){ .bar .btreconn{margin-left:0;width:100%;padding:9px 12px;font-size:13px} }
+
+/* v1.9.58 [접속 기록] (운영진) */
+.lgwrap .lgf{flex-wrap:wrap;gap:8px}
+.lgwrap .lgf input.q{width:220px}
+.lgbls{margin:8px 0 4px;padding:8px 12px;border:1px solid var(--line2)}
+.lgbls summary{cursor:pointer;color:var(--dim)}
+.lgbl{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line2);flex-wrap:wrap}
+.lgbl .btn{margin-left:auto;padding:3px 10px}
+.lglist{display:flex;flex-direction:column}
+.lgr{display:grid;grid-template-columns:104px 190px 200px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line2)}
+.lgr.bl{background:rgba(255,90,90,.07);box-shadow:inset 3px 0 0 #e05a5a}
+.lgr>div{min-width:0}
+.lgr b{display:block;font-weight:600;overflow-wrap:anywhere}
+.lgr small{display:block;color:var(--dim);font-size:11.5px;overflow-wrap:anywhere}
+.lgr .mono,.lgbl .mono{font-family:ui-monospace,Consolas,monospace}
+.lgac{display:flex;flex-wrap:wrap;gap:4px}
+.lgact{font-size:12px;padding:1px 7px;border:1px solid var(--line2);white-space:nowrap}
+.lgact.cut{border-color:rgba(var(--c),.6);color:var(--txt)}
+.lgbt{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.lgbt .btn{padding:4px 9px;font-size:12px}
+.lgbt .btn.on{border-color:#e05a5a;color:#ff8f8f}
+.lgpg{justify-content:center;gap:12px}
+@media (max-width:640px){
+  .lgwrap .lgf input.q{width:100%}
+  .lgr{grid-template-columns:1fr auto;grid-template-areas:"t b" "ip ip" "dv dv" "ac ac";gap:4px 8px;padding:10px}
+  .lgt{grid-area:t}.lgip{grid-area:ip}.lgdv{grid-area:dv}.lgac{grid-area:ac}.lgbt{grid-area:b;align-self:start}
+  .lgt b{display:inline;margin-right:6px}.lgt small{display:inline}
+}
