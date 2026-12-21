@@ -2223,3 +2223,8 @@ body:not(.wmode) main{padding-bottom:84px}
   .lgt{grid-area:t}.lgip{grid-area:ip}.lgdv{grid-area:dv}.lgac{grid-area:ac}.lgbt{grid-area:b;align-self:start}
   .lgt b{display:inline;margin-right:6px}.lgt small{display:inline}
 }
+
+/* v1.9.59 접속 기록 메모 */
+.lgwho{display:inline-block;margin-bottom:2px;padding:1px 8px;font-size:12px;font-weight:700;color:#0b0f14;background:#7fd1ff;border-radius:2px}
+.lgwho.d{background:#b9c7d6}
+.lgmemo .lgbl b{min-width:80px}

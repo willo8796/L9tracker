@@ -2,7 +2,7 @@
 /* v1.9.46 홈 화면(설치한 앱)으로 열면 보스 타이머 전체 화면부터 — 예전에 위젯(#wg)으로 설치한 앱도 처음 열 때 전체 화면으로 */
 try{ if((matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) && location.hash === '#wg' && !sessionStorage.getItem('l9start')) history.replaceState(null, '', location.pathname + location.search + '#boss'); sessionStorage.setItem('l9start', '1'); }catch(e){}
 /* 로드나인 캐릭터 추적기 — 웹 화면 (GitHub 웹 · 내 PC 프로그램 공용) */
-const VERSION = '1.9.58';
+const VERSION = '1.9.59';
 const DEFAULT_PLAYLIST = 'PLa0HLtbB3Lvw';
 const AUTO_HOUR = 12;
 
@@ -3282,7 +3282,9 @@ function btTimerDay(now){
 /* ---------- v1.9.58 [접속 기록] 탭 (길드 공유 + 운영진 로그인일 때만 보임) */
 function btLogOk(){ return btShared() && btAdmin(); }
 function btTabs(){ return btLogOk() ? [...BTAB, ['log', '접속 기록']] : BTAB; }
-const BTLOG = {rows: null, blk: null, n: 300, f: 'all', q: '', busy: false, err: '', at: 0, pg: 0};
+const BTLOG = {rows: null, blk: null, memo: null, n: 300, f: 'all', q: '', busy: false, err: '', at: 0, pg: 0};
+// v1.9.59 메모: IP · 기기에 '누구인지' 이름을 붙임 (운영진만, sec/<길드>/memo/{ip,d}/<키> = {n, at})
+function btLogWho(r){ const M = BTLOG.memo || {}, ip = r.ik && M.ip && M.ip[r.ik], d = r.dev && M.d && M.d[r.dev]; return ip ? {n: ip.n, by: 'ip'} : d ? {n: d.n, by: 'd'} : null; }
 function l9Ua(ua){
   ua = String(ua || '');
   const am = /Android[^;)]*;\s*(?:[a-z]{2}[-_][A-Za-z]{2};\s*)?([^;)]+?)(?:\s+Build\/|\))/.exec(ua), model = am && am[1] && am[1] !== 'K' ? ' ' + am[1].slice(0, 18) : '';
@@ -3295,7 +3297,8 @@ async function btLogLoad(force){
   if(BTLOG.busy || (!force && BTLOG.rows && Date.now() - BTLOG.at < 60e3)) return;
   BTLOG.busy = true; BTLOG.err = '';
   try{
-    const [raw, blk] = await Promise.all([BSTORE.sec('secLog', BTLOG.n), BSTORE.sec('secBlk')]);
+    const [raw, blk, memo] = await Promise.all([BSTORE.sec('secLog', BTLOG.n), BSTORE.sec('secBlk'), BSTORE.sec('secMemo').catch(() => ({}))]);
+    BTLOG.memo = {ip: memo.ip || {}, d: memo.d || {}};
     BTLOG.rows = Object.entries(raw).map(([id, r]) => { let acts = []; try{ acts = r.acts ? JSON.parse(r.acts) : []; }catch(e){} return Object.assign({id}, r, {acts: Array.isArray(acts) ? acts : []}); }).sort((a, b) => b.t - a.t);
     BTLOG.blk = {u: blk.u || {}, ip: blk.ip || {}, d: blk.d || {}}; BTLOG.at = Date.now();
     // 60일 지난 기록은 운영진이 열 때 지움
@@ -3313,7 +3316,7 @@ function btLogTab(){
   if(BTLOG.f === 'act') rows = rows.filter(r => r.acts && r.acts.length);
   else if(BTLOG.f === 'cut') rows = rows.filter(r => r.acts && r.acts.some(a => a.s === 'cuts'));
   else if(BTLOG.f === 'blk') rows = rows.filter(r => r.bl || btLogBlocked(r));
-  if(q) rows = rows.filter(r => [r.ip, r.cc, r.ct, r.as, l9Ua(r.ua), r.dev, r.uid, ...(r.acts || []).map(a => a.x)].some(v => String(v || '').toLowerCase().includes(q)));
+  if(q) rows = rows.filter(r => [r.ip, r.cc, r.ct, r.as, l9Ua(r.ua), r.dev, r.uid, (btLogWho(r) || {}).n, ...(r.acts || []).map(a => a.x)].some(v => String(v || '').toLowerCase().includes(q)));
   const PER = 50, pages = Math.max(1, Math.ceil(rows.length / PER)); BTLOG.pg = Math.min(BTLOG.pg, pages - 1);
   const view = rows.slice(BTLOG.pg * PER, BTLOG.pg * PER + PER);
   const evl = {open: '사이트 열기', boss: '보스 타이머 접속', act: '기록', blk: '차단된 접속'};
@@ -3322,10 +3325,10 @@ function btLogTab(){
     const acts = (r.acts || []).map(a => `<span class="lgact${a.s === 'cuts' ? ' cut' : ''}">${esc(a.x || a.s)}</span>`).join('');
     return `<div class="lgr${r.bl || ib || db ? ' bl' : ''}">
       <div class="lgt"><b>${BX.mdStr(r.t)} ${BX.hmStr(r.t)}</b><small>${esc(evl[r.ev] || r.ev || '')}</small></div>
-      <div class="lgip"><b class="mono">${esc(r.ip)}</b><small>${esc([r.cc, r.ct, r.as].filter(Boolean).join(' · '))}</small></div>
+      <div class="lgip">${(w => w ? `<span class="lgwho${w.by === 'd' ? ' d' : ''}" title="${w.by === 'd' ? '이 기기에 붙인 메모' : '이 IP 에 붙인 메모'}">${esc(w.n)}</span>` : '')(btLogWho(r))}<b class="mono">${esc(r.ip)}</b><small>${esc([r.cc, r.ct, r.as].filter(Boolean).join(' · '))}</small></div>
       <div class="lgdv"><b>${esc(l9Ua(r.ua))}</b><small class="mono" title="기기 ${esc(r.dev)} · 계정 ${esc(r.uid)}">기기 ${esc(l9Short(r.dev))}${r.uid ? ' · 계정 ' + esc(l9Short(r.uid)) : ''}</small></div>
       <div class="lgac">${acts || '<span class="sub">—</span>'}</div>
-      <div class="lgbt">${r.ik ? `<button class="btn${ib ? ' on' : ''}" data-act="bt-logblk" data-t="ip" data-k="${esc(r.ik)}" data-ip="${esc(r.ip)}">${ib ? 'IP 차단 해제' : 'IP 차단'}</button>` : ''}${r.dev ? `<button class="btn${db ? ' on' : ''}" data-act="bt-logblk" data-t="d" data-k="${esc(r.dev)}" data-u="${esc(r.uid || '')}">${db ? '기기 차단 해제' : '기기 차단'}</button>` : ''}</div></div>`;
+      <div class="lgbt"><button class="btn" data-act="bt-logmemo" data-k="${esc(r.ik || '')}" data-d="${esc(r.dev || '')}" data-ip="${esc(r.ip || '')}">메모</button>${r.ik ? `<button class="btn${ib ? ' on' : ''}" data-act="bt-logblk" data-t="ip" data-k="${esc(r.ik)}" data-ip="${esc(r.ip)}">${ib ? 'IP 차단 해제' : 'IP 차단'}</button>` : ''}${r.dev ? `<button class="btn${db ? ' on' : ''}" data-act="bt-logblk" data-t="d" data-k="${esc(r.dev)}" data-u="${esc(r.uid || '')}">${db ? '기기 차단 해제' : '기기 차단'}</button>` : ''}</div></div>`;
   };
   const bl = [...Object.entries(B.ip).map(([k, v]) => ['ip', k, v]), ...Object.entries(B.d).map(([k, v]) => ['d', k, v]), ...Object.entries(B.u).filter(([k]) => !Object.values(B.d).some(v => v && v.note && v.note.includes(k))).map(([k, v]) => ['u', k, v])];
   const blHtml = bl.length ? bl.sort((a, b) => (b[2].at || 0) - (a[2].at || 0)).map(([t, k, v]) => `<div class="lgbl"><span class="btchip">${t === 'ip' ? 'IP' : t === 'd' ? '기기' : '계정'}</span><b class="mono">${esc(t === 'ip' ? (v.note || k).split(' · ')[0] : l9Short(k))}</b><small>${v.at ? BX.mdStr(v.at) + ' ' + BX.hmStr(v.at) : ''}${v.note ? ' · ' + esc(v.note) : ''}</small><button class="btn" data-act="bt-logunb" data-t="${t}" data-k="${esc(k)}">해제</button></div>`).join('') : '<div class="sub">차단한 IP · 기기가 없습니다.</div>';
@@ -3336,6 +3339,8 @@ function btLogTab(){
       <button class="btn" data-act="bt-logre">${BTLOG.busy ? '불러오는 중…' : '새로 고침'}</button></div>
     ${BTLOG.err ? `<div class="hint2" style="color:var(--amb)">${esc(BTLOG.err)}</div>` : ''}
     <details class="lgbls"${bl.length ? ' open' : ''}><summary>차단 목록 <small>${bl.length}건</small></summary>${blHtml}</details>
+    ${(() => { const M = BTLOG.memo || {ip: {}, d: {}}, ms = [...Object.entries(M.ip).map(([k, v]) => ['ip', k, v]), ...Object.entries(M.d).map(([k, v]) => ['d', k, v])].sort((a, b) => String(a[2].n).localeCompare(String(b[2].n), 'ko'));
+      return `<details class="lgbls lgmemo"><summary>메모 <small>${ms.length}건 · 누구인지 적어 둔 IP · 기기</small></summary>${ms.length ? ms.map(([t, k, v]) => `<div class="lgbl"><span class="btchip">${t === 'ip' ? 'IP' : '기기'}</span><b>${esc(v.n)}</b><small class="mono">${esc(t === 'ip' ? k.replace(/^v6_/, '').replace(/[_-]/g, t === 'ip' && !k.startsWith('v6_') ? '.' : ':') + (k.startsWith('v6_') ? '::/64' : '') : l9Short(k))}</small><button class="btn" data-act="bt-logmemo1" data-t="${t}" data-k="${esc(k)}" data-n="${esc(v.n)}">수정</button><button class="btn" data-act="bt-logmemo0" data-t="${t}" data-k="${esc(k)}">지우기</button></div>`).join('') : '<div class="sub">아직 메모가 없습니다 — 기록 줄의 [메모] 로 붙입니다.</div>'}</details>`; })()}
     <div class="sec">접속 기록 <small>${nf(rows.length)}건${BTLOG.at ? ' · ' + BX.hmStr(BTLOG.at) + ' 기준' : ''} · 60일 보관</small></div>
     <div class="lglist">${view.length ? view.map(row).join('') : '<div class="empty" style="padding:18px">기록이 없습니다</div>'}</div>
     ${pages > 1 ? `<div class="ctrls lgpg"><button class="btn" data-act="bt-logpg" data-v="${BTLOG.pg - 1}"${BTLOG.pg ? '' : ' disabled'}>‹ 이전</button><span class="sub">${BTLOG.pg + 1} / ${pages}</span><button class="btn" data-act="bt-logpg" data-v="${BTLOG.pg + 1}"${BTLOG.pg < pages - 1 ? '' : ' disabled'}>다음 ›</button></div>` : ''}
@@ -3939,6 +3944,16 @@ async function btAct(act, b){
     case 'bt-logblk': { if(!btLogOk()) break; const t = b.dataset.t, k = b.dataset.k, on = !b.classList.contains('on');
       if(on && !confirm(t === 'ip' ? `IP ${b.dataset.ip} 를 차단할까요?\n\n이 IP 로 접속하는 모든 기기에서 사이트가 막힙니다(같은 와이파이 · 같은 통신망의 다른 사람도 막힐 수 있음).` : `이 기기(${l9Short(k)})를 차단할까요?\n\n그 기기의 사이트 화면과 길드 기록 읽기 · 쓰기가 막힙니다.`)) break;
       await btLogBlock(t, k, on, b); break; }
+    case 'bt-logmemo': { if(!btLogOk()) break; const ik = b.dataset.k, dv = b.dataset.d, M = BTLOG.memo || {ip: {}, d: {}}, cur = (ik && M.ip[ik] && M.ip[ik].n) || (dv && M.d[dv] && M.d[dv].n) || '';
+      const n = prompt(`이 접속은 누구인가요?\n\nIP ${b.dataset.ip}${dv ? '\n기기 ' + l9Short(dv) : ''}\n\n이름을 적으면 이 IP 와 이 기기에 함께 붙습니다 (비우면 지움 · 40자까지)`, cur);
+      if(n === null) break;
+      try{ if(ik) await BSTORE.sec('secMemoSet', 'ip', ik, n); if(dv) await BSTORE.sec('secMemoSet', 'd', dv, n); toast(n.trim() ? `메모했습니다 — ${n.trim().slice(0, 40)}` : '메모를 지웠습니다'); }
+      catch(e){ toast('메모 실패 — ' + (e && (e.code || e.message) || '')); }
+      BTLOG.at = 0; await btLogLoad(true); break; }
+    case 'bt-logmemo1': case 'bt-logmemo0': { if(!btLogOk()) break; let n = '';
+      if(act === 'bt-logmemo1'){ const v = prompt('이름 (비우면 지움 · 40자까지)', b.dataset.n || ''); if(v === null) break; n = v; }
+      try{ await BSTORE.sec('secMemoSet', b.dataset.t, b.dataset.k, n); toast(n.trim() ? '메모를 고쳤습니다' : '메모를 지웠습니다'); }catch(e){ toast('메모 실패 — ' + (e && (e.code || e.message) || '')); }
+      BTLOG.at = 0; await btLogLoad(true); break; }
     case 'bt-logunb': if(!btLogOk()) break; await btLogBlock(b.dataset.t, b.dataset.k, false, null); break;
     case 'bt-gotoadm': BTS.tab = 'set'; (BTS.sec ||= {}).pin = true; saveBTS(); await redo(); document.querySelector('.btsec[data-k="pin"]')?.scrollIntoView({block: 'center'}); $('#btApw')?.focus(); $('#btPinIn')?.focus(); break;
     case 'bt-alogin': { const pw = $('#btApw').value; if(!pw){ toast('비밀번호를 입력하세요'); break; } b.disabled = true; try{ await BSTORE.adminLogin(pw); toast('운영진으로 로그인했습니다'); }catch(e){ toast(e.message); } b.disabled = false; await redo(); break; }
